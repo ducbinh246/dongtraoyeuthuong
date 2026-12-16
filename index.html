@@ -3,6 +3,91 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <script>
+      (function () {
+        function isExtensionError(filename, message, stack) {
+          return (
+            (typeof filename === 'string' && filename.indexOf('chrome-extension://') === 0) ||
+            (typeof stack === 'string' && stack.indexOf('chrome-extension://') !== -1) ||
+            (typeof message === 'string' &&
+              message.indexOf('Cannot set property fetch of #<Window> which has only a getter') !== -1)
+          );
+        }
+
+        window.addEventListener(
+          'error',
+          function (event) {
+            var stack = event && event.error && event.error.stack;
+            if (isExtensionError(event && event.filename, event && event.message, stack)) {
+              event.preventDefault();
+              event.stopPropagation();
+              if (typeof event.stopImmediatePropagation === 'function') {
+                event.stopImmediatePropagation();
+              }
+            }
+          },
+          true,
+        );
+
+        window.addEventListener(
+          'unhandledrejection',
+          function (event) {
+            var reason = event && event.reason;
+            var stack = reason && reason.stack;
+            var message = reason && reason.message;
+            if (isExtensionError('', message, stack)) {
+              event.preventDefault();
+              event.stopPropagation();
+              if (typeof event.stopImmediatePropagation === 'function') {
+                event.stopImmediatePropagation();
+              }
+            }
+          },
+          true,
+        );
+
+        try {
+          var ownDesc = Object.getOwnPropertyDescriptor(window, 'fetch');
+          var proto = typeof Window !== 'undefined' ? Window.prototype : Object.getPrototypeOf(window);
+          var protoDesc = proto ? Object.getOwnPropertyDescriptor(proto, 'fetch') : undefined;
+          var isGetterOnlyOwn = Boolean(ownDesc && typeof ownDesc.get === 'function' && !ownDesc.set);
+          var isReadOnlyOwn = Boolean(ownDesc && 'value' in ownDesc && !ownDesc.writable);
+          var isGetterOnlyProto = Boolean(!ownDesc && protoDesc && typeof protoDesc.get === 'function' && !protoDesc.set);
+
+          if ((isGetterOnlyOwn || isReadOnlyOwn) && ownDesc && ownDesc.configurable) {
+            var existingFetch = window.fetch;
+            Object.defineProperty(window, 'fetch', {
+              configurable: true,
+              enumerable: ownDesc.enumerable !== false,
+              get: function () {
+                return existingFetch;
+              },
+              set: function (nextFetch) {
+                if (typeof nextFetch === 'function') {
+                  existingFetch = nextFetch;
+                }
+              },
+            });
+          } else if (isGetterOnlyProto) {
+            var inheritedFetch = window.fetch;
+            Object.defineProperty(window, 'fetch', {
+              configurable: true,
+              enumerable: true,
+              get: function () {
+                return inheritedFetch;
+              },
+              set: function (nextFetch) {
+                if (typeof nextFetch === 'function') {
+                  inheritedFetch = nextFetch;
+                }
+              },
+            });
+          }
+        } catch (_) {
+          // Ignore if window.fetch is non-configurable in this environment
+        }
+      })();
+    </script>
     <title>Đông Trao Yêu Thương — Khoa Kinh tế, Học viện Chính sách và Phát triển</title>
     <meta
       name="description"
@@ -24,39 +109,6 @@
       href="https://fonts.googleapis.com/css2?family=Anton&family=Be+Vietnam+Pro:wght@600;700;800&family=JetBrains+Mono:wght@400;500;600;700&family=Lora:ital,wght@0,500;0,600;0,700;1,500;1,600&family=Noto+Serif:ital,wght@0,600;0,700;0,800;1,600&family=Nunito:wght@400;500;600;700;800&family=Playfair+Display:wght@500;600;700&display=swap"
       rel="stylesheet"
     />
-    <script>
-      (function () {
-        try {
-          var desc = Object.getOwnPropertyDescriptor(window, 'fetch');
-          if (desc && desc.configurable && typeof desc.get === 'function' && !desc.set) {
-            var currentFetch = desc.get.call(window);
-            Object.defineProperty(window, 'fetch', {
-              configurable: true,
-              enumerable: desc.enumerable !== false,
-              get: function () {
-                return currentFetch;
-              },
-              set: function (nextFetch) {
-                if (typeof nextFetch === 'function') {
-                  currentFetch = nextFetch;
-                }
-              },
-            });
-          }
-        } catch (_) {
-          // Ignore if window.fetch is non-configurable in this environment
-        }
-        window.addEventListener(
-          'error',
-          function (event) {
-            if (event && typeof event.filename === 'string' && event.filename.indexOf('chrome-extension://') === 0) {
-              event.preventDefault();
-            }
-          },
-          true,
-        );
-      })();
-    </script>
   </head>
   <body class="bg-[#F9FAF8] text-[#15221B] antialiased selection:bg-[#0F6A4A]/15 selection:text-[#0F6A4A]">
     <div id="root"></div>
