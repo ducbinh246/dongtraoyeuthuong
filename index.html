@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Đông Trao Yêu Thương — Khoa Kinh tế, Học viện Chính sách và Phát triển</title>
+    <meta
+      name="description"
+      content="Chiến dịch gây quỹ thiện nguyện Đông trao yêu thương do Khoa Kinh tế — Học viện Chính sách và Phát triển (APD) tổ chức: đặt món gian hàng, thanh toán VietQR, chứng nhận nhà hảo tâm và tra cứu MSSV."
+    />
+    <meta
+      property="og:title"
+      content="Đông Trao Yêu Thương — Khoa Kinh tế, Học viện Chính sách và Phát triển"
+    />
+    <meta
+      property="og:description"
+      content="Chiến dịch gây quỹ thiện nguyện Đông trao yêu thương do Khoa Kinh tế — Học viện Chính sách và Phát triển (APD) tổ chức."
+    />
+    <meta property="og:type" content="website" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Anton&family=Be+Vietnam+Pro:wght@600;700;800&family=JetBrains+Mono:wght@400;500;600;700&family=Lora:ital,wght@0,500;0,600;0,700;1,500;1,600&family=Noto+Serif:ital,wght@0,600;0,700;0,800;1,600&family=Nunito:wght@400;500;600;700;800&family=Playfair+Display:wght@500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <script>
+      (function () {
+        try {
+          var desc = Object.getOwnPropertyDescriptor(window, 'fetch');
+          if (desc && desc.configurable && typeof desc.get === 'function' && !desc.set) {
+            var currentFetch = desc.get.call(window);
+            Object.defineProperty(window, 'fetch', {
+              configurable: true,
+              enumerable: desc.enumerable !== false,
+              get: function () {
+                return currentFetch;
+              },
+              set: function (nextFetch) {
+                if (typeof nextFetch === 'function') {
+                  currentFetch = nextFetch;
+                }
+              },
+            });
+          }
+        } catch (_) {
+          // Ignore if window.fetch is non-configurable in this environment
+        }
+        window.addEventListener(
+          'error',
+          function (event) {
+            if (event && typeof event.filename === 'string' && event.filename.indexOf('chrome-extension://') === 0) {
+              event.preventDefault();
+            }
+          },
+          true,
+        );
+      })();
+    </script>
+  </head>
+  <body class="bg-[#F9FAF8] text-[#15221B] antialiased selection:bg-[#0F6A4A]/15 selection:text-[#0F6A4A]">
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

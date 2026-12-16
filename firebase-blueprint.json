@@ -1,0 +1,332 @@
+{
+  "entities": {
+    "CampaignStats": {
+      "title": "CampaignStats",
+      "description": "Aggregated fundraising campaign progress statistics updated in real time.",
+      "type": "object",
+      "properties": {
+        "raisedAmount": {
+          "type": "number",
+          "description": "Total VND raised across all verified contributions."
+        },
+        "goalAmount": {
+          "type": "number",
+          "description": "Target VND fundraising goal."
+        },
+        "donorCount": {
+          "type": "number",
+          "description": "Total number of contribution entries."
+        },
+        "mealsCount": {
+          "type": "number",
+          "description": "Total highland school meals funded."
+        },
+        "orderCount": {
+          "type": "number",
+          "description": "Total booth pre-orders."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the latest update."
+        }
+      },
+      "required": [
+        "raisedAmount",
+        "goalAmount",
+        "donorCount",
+        "mealsCount",
+        "orderCount",
+        "updatedAt"
+      ]
+    },
+    "Contribution": {
+      "title": "Contribution",
+      "description": "Public non-PII record of a charity booth pre-order or direct donation used for the live leaderboard, certificate (> 50,000 VND), and admin pickup verification.",
+      "type": "object",
+      "properties": {
+        "donorName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100,
+          "description": "Full name printed on the charity appreciation certificate."
+        },
+        "studentId": {
+          "type": "string",
+          "maxLength": 32,
+          "pattern": "^[A-Za-z0-9_\\-]*$",
+          "description": "Optional university student ID (MSSV)."
+        },
+        "className": {
+          "type": "string",
+          "maxLength": 80,
+          "description": "Optional student class or faculty."
+        },
+        "amount": {
+          "type": "number",
+          "description": "Contribution amount in VND (minimum 1,000 VND for booth snacks)."
+        },
+        "type": {
+          "type": "string",
+          "enum": ["preorder", "donation"],
+          "description": "Whether this contribution includes pre-ordered booth items or is a direct donation."
+        },
+        "itemsSummary": {
+          "type": "string",
+          "maxLength": 240,
+          "description": "Readable summary of pre-ordered items or direct donation label."
+        },
+        "pickupCode": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 24,
+          "pattern": "^[A-Z0-9\\-]+$",
+          "description": "Randomly generated pickup verification code (e.g. DTYT-748291)."
+        },
+        "pickupStatus": {
+          "type": "string",
+          "enum": ["paid_waiting_pickup", "picked_up", "direct_donation"],
+          "description": "Order fulfillment status."
+        },
+        "paymentMethod": {
+          "type": "string",
+          "enum": ["vietqr", "momo", "vnpay"],
+          "description": "Online payment method used."
+        },
+        "message": {
+          "type": "string",
+          "maxLength": 240,
+          "description": "Heartfelt message sent to highland children."
+        },
+        "isPublic": {
+          "type": "boolean",
+          "description": "Controls public visibility on the campaign leaderboard."
+        },
+        "ownerUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "Authenticated Firebase UID of the contributor."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when last updated."
+        }
+      },
+      "required": [
+        "donorName",
+        "studentId",
+        "className",
+        "amount",
+        "type",
+        "itemsSummary",
+        "pickupCode",
+        "pickupStatus",
+        "paymentMethod",
+        "message",
+        "isPublic",
+        "ownerUid",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "StudentRecord": {
+      "title": "StudentRecord",
+      "description": "Academic student directory record (strictly non-PII) uploaded by campaign organizers for fast MSSV lookup.",
+      "type": "object",
+      "properties": {
+        "studentId": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 32,
+          "pattern": "^[A-Za-z0-9_\\-]+$",
+          "description": "Normalized student ID (MSSV)."
+        },
+        "fullName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100,
+          "description": "Student full name."
+        },
+        "className": {
+          "type": "string",
+          "maxLength": 80,
+          "description": "Student class or cohort."
+        },
+        "faculty": {
+          "type": "string",
+          "maxLength": 100,
+          "description": "Student faculty or department."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the latest directory import."
+        }
+      },
+      "required": ["studentId", "fullName", "className", "faculty", "updatedAt"]
+    },
+    "CampaignSetting": {
+      "title": "CampaignSetting",
+      "description": "Admin-managed non-PII campaign configuration such as booth menu price overrides, official certificate signature, and custom payment QR image.",
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": ["menu", "certificate", "payment"],
+          "description": "Configuration category matching the document ID."
+        },
+        "payloadJson": {
+          "type": "string",
+          "maxLength": 450000,
+          "description": "Serialized JSON payload for menu overrides, certificate signature, or payment QR configuration."
+        },
+        "updatedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "Admin UID who performed the update."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of update."
+        }
+      },
+      "required": ["kind", "payloadJson", "updatedBy", "updatedAt"]
+    },
+    "AdminUser": {
+      "title": "AdminUser",
+      "description": "Delegated campaign organizer email authorized to look up orders, edit menu prices, manage QR/signature settings, and manage other admins.",
+      "type": "object",
+      "properties": {
+        "email": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 120,
+          "description": "Normalized lowercase organizer email matching document ID."
+        },
+        "displayName": {
+          "type": "string",
+          "maxLength": 100,
+          "description": "Optional organizer display name or role note."
+        },
+        "addedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "Firebase UID of the admin who granted access."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when access was granted."
+        }
+      },
+      "required": ["email", "displayName", "addedBy", "createdAt"]
+    },
+    "ProofPhoto": {
+      "title": "ProofPhoto",
+      "description": "Admin-uploaded campaign transparency photo (receipts, handover moments, bank transfer evidence, booth highlights) compressed to fit safely within Firestore document limits.",
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120,
+          "description": "Short title describing the proof photo."
+        },
+        "caption": {
+          "type": "string",
+          "maxLength": 320,
+          "description": "Optional detailed note about date, batch, or activity."
+        },
+        "category": {
+          "type": "string",
+          "enum": ["handover", "finance", "booth", "other"],
+          "description": "Proof classification category."
+        },
+        "dateLabel": {
+          "type": "string",
+          "maxLength": 60,
+          "description": "Display date label for the proof photo."
+        },
+        "amountLabel": {
+          "type": "string",
+          "maxLength": 60,
+          "description": "Optional currency or quantity label associated with the proof."
+        },
+        "imageDataUrl": {
+          "type": "string",
+          "minLength": 20,
+          "maxLength": 450000,
+          "description": "Client-compressed JPEG/WebP data URL of the uploaded proof photo."
+        },
+        "isPublic": {
+          "type": "boolean",
+          "description": "Controls public visibility in the campaign transparency proof gallery."
+        },
+        "uploadedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "Firebase UID of the admin who uploaded the proof photo."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when uploaded."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of latest update."
+        }
+      },
+      "required": [
+        "title",
+        "caption",
+        "category",
+        "dateLabel",
+        "amountLabel",
+        "imageDataUrl",
+        "isPublic",
+        "uploadedBy",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/campaign/{campaignId}": {
+      "schema": { "$ref": "#/entities/CampaignStats" },
+      "description": "Real-time fundraising totals and campaign target."
+    },
+    "/contributions/{contributionId}": {
+      "schema": { "$ref": "#/entities/Contribution" },
+      "description": "Public non-PII contributions, pre-orders, pickup codes, and leaderboard entries."
+    },
+    "/students/{studentId}": {
+      "schema": { "$ref": "#/entities/StudentRecord" },
+      "description": "Uploaded student directory indexed by MSSV for single-document lookup."
+    },
+    "/settings/{settingId}": {
+      "schema": { "$ref": "#/entities/CampaignSetting" },
+      "description": "Admin-managed booth menu pricing, certificate signature, and payment QR configuration."
+    },
+    "/admins/{adminEmail}": {
+      "schema": { "$ref": "#/entities/AdminUser" },
+      "description": "Email-indexed delegated admin access control directory."
+    },
+    "/proofs/{proofId}": {
+      "schema": { "$ref": "#/entities/ProofPhoto" },
+      "description": "Admin-uploaded public transparency proof photos and transfer receipts."
+    }
+  }
+}

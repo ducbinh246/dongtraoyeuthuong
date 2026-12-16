@@ -1,0 +1,6 @@
+{
+  "name": "Ánh Nắng Vùng Cao — Chiến Dịch Gây Quỹ Thiện Nguyện",
+  "description": "Trang web chiến dịch gây quỹ thiện nguyện sinh viên: đặt hàng trước, thanh toán trực tuyến, chứng nhận từ thiện ghi tên cá nhân, tiến độ thời gian thực, bảng vinh danh nhà hảo tâm và tra cứu mã số sinh viên.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

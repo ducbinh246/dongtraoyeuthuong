@@ -1,0 +1,47 @@
+@import "tailwindcss";
+
+@theme {
+  --font-display: "Lora", Georgia, "Times New Roman", serif;
+  --font-poster-serif: "Playfair Display", Georgia, "Times New Roman", serif;
+  --font-poster-impact: "Anton", Impact, "Arial Narrow", sans-serif;
+  --font-cert-serif: "Noto Serif", "Lora", Georgia, serif;
+  --font-cert-sans: "Be Vietnam Pro", "Nunito", system-ui, sans-serif;
+  --font-sans: "Nunito", system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+}
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+    font-family: var(--font-sans);
+    background-color: #F9FAF8;
+    color: #15221B;
+  }
+
+  h1, h2, .font-display {
+    font-family: var(--font-display);
+  }
+
+  .font-poster-serif {
+    font-family: var(--font-poster-serif);
+  }
+
+  .font-poster-impact {
+    font-family: var(--font-poster-impact);
+  }
+
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
