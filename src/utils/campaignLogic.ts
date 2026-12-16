@@ -1014,3 +1014,130 @@ export function searchStudentsLibrary(
 
   return scored.slice(0, limit).map((item) => item.student);
 }
+
+export type AuthFormMode = 'login' | 'register' | 'reset';
+
+export interface AuthFormValidationResult {
+  valid: boolean;
+  error: string | null;
+  normalizedEmail: string;
+  cleanDisplayName: string;
+}
+
+export function validateAuthFormInput(input: {
+  mode: AuthFormMode;
+  displayName?: string;
+  email: string;
+  password?: string;
+  confirmPassword?: string;
+}): AuthFormValidationResult {
+  const normalizedEmail = normalizeEmail(input.email || '');
+  const cleanDisplayName = (input.displayName || '').trim().replace(/\s+/g, ' ');
+
+  if (!isValidAdminEmail(normalizedEmail)) {
+    return {
+      valid: false,
+      error: 'Vui lòng nhập địa chỉ email hợp lệ (VD: tenban@gmail.com).',
+      normalizedEmail,
+      cleanDisplayName,
+    };
+  }
+
+  if (input.mode === 'reset') {
+    return {
+      valid: true,
+      error: null,
+      normalizedEmail,
+      cleanDisplayName,
+    };
+  }
+
+  if (input.mode === 'register' && cleanDisplayName.length < 2) {
+    return {
+      valid: false,
+      error: 'Vui lòng nhập họ và tên đầy đủ (tối thiểu 2 ký tự).',
+      normalizedEmail,
+      cleanDisplayName,
+    };
+  }
+
+  const password = input.password || '';
+  if (password.length < 6) {
+    return {
+      valid: false,
+      error: 'Mật khẩu cần tối thiểu 6 ký tự.',
+      normalizedEmail,
+      cleanDisplayName,
+    };
+  }
+
+  if (input.mode === 'register' && password !== (input.confirmPassword || '')) {
+    return {
+      valid: false,
+      error: 'Mật khẩu nhập lại chưa khớp. Vui lòng kiểm tra lại.',
+      normalizedEmail,
+      cleanDisplayName,
+    };
+  }
+
+  return {
+    valid: true,
+    error: null,
+    normalizedEmail,
+    cleanDisplayName,
+  };
+}
+
+export function mapFirebaseAuthError(
+  errorCode: string | undefined,
+  fallbackMessage?: string,
+): { message: string; isEmailProviderDisabled: boolean } {
+  switch (errorCode) {
+    case 'auth/email-already-in-use':
+      return {
+        isEmailProviderDisabled: false,
+        message: 'Email này đã có tài khoản. Vui lòng chuyển sang tab Đăng nhập hoặc dùng Quên mật khẩu.',
+      };
+    case 'auth/invalid-email':
+      return {
+        isEmailProviderDisabled: false,
+        message: 'Địa chỉ email chưa đúng định dạng. Vui lòng kiểm tra lại.',
+      };
+    case 'auth/weak-password':
+      return {
+        isEmailProviderDisabled: false,
+        message: 'Mật khẩu quá yếu. Vui lòng chọn mật khẩu từ 6 ký tự trở lên.',
+      };
+    case 'auth/user-not-found':
+    case 'auth/wrong-password':
+    case 'auth/invalid-credential':
+      return {
+        isEmailProviderDisabled: false,
+        message: 'Email hoặc mật khẩu chưa chính xác. Vui lòng thử lại.',
+      };
+    case 'auth/too-many-requests':
+      return {
+        isEmailProviderDisabled: false,
+        message: 'Bạn thao tác quá nhanh. Vui lòng đợi ít phút rồi thử lại.',
+      };
+    case 'auth/popup-closed-by-user':
+    case 'auth/cancelled-popup-request':
+      return {
+        isEmailProviderDisabled: false,
+        message: 'Cửa sổ đăng nhập Google đã được đóng trước khi hoàn tất.',
+      };
+    case 'auth/operation-not-allowed':
+    case 'auth/admin-restricted-operation':
+      return {
+        isEmailProviderDisabled: true,
+        message:
+          'Phương thức đăng ký/đăng nhập bằng Email & Mật khẩu chưa được bật trong Firebase Console của dự án.',
+      };
+    default:
+      return {
+        isEmailProviderDisabled: false,
+        message: fallbackMessage || 'Không thể hoàn tất xác thực. Vui lòng thử lại.',
+      };
+  }
+}
+

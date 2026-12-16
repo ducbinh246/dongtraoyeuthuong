@@ -1,5 +1,5 @@
 import { motion } from 'motion/react';
-import { ShieldCheck, ShoppingBag } from 'lucide-react';
+import { ShieldCheck, ShoppingBag, User as UserIcon } from 'lucide-react';
 import { CAMPAIGN_ASSETS } from '../data/campaignData';
 import type { AppRoleMode, AppSectionTab } from '../types/campaign';
 
@@ -9,6 +9,9 @@ interface HeaderProps {
   cartCount: number;
   onOpenCart: () => void;
   onOpenDonate: () => void;
+  currentUserEmail?: string | null;
+  currentUserName?: string | null;
+  onOpenAccountModal: () => void;
   isAuthorizedAdmin: boolean;
   roleMode: AppRoleMode;
   onToggleRoleMode: (mode: AppRoleMode) => void;
@@ -27,10 +30,16 @@ export function Header({
   cartCount,
   onOpenCart,
   onOpenDonate,
+  currentUserEmail,
+  currentUserName,
+  onOpenAccountModal,
   isAuthorizedAdmin,
   roleMode,
   onToggleRoleMode,
 }: HeaderProps) {
+  const shortAccountLabel = currentUserEmail
+    ? (currentUserName?.trim() || currentUserEmail.split('@')[0] || 'Tài khoản').slice(0, 14)
+    : 'Đăng nhập';
   return (
     <header className="sticky top-0 z-40 bg-white/92 backdrop-blur-md border-b border-[#E2E7E0]">
       <div className="w-full px-4 sm:px-6 lg:px-10 xl:px-12 h-16 flex items-center justify-between gap-3">
@@ -100,8 +109,29 @@ export function Header({
           })}
         </nav>
 
-        {/* Zone 3: Dedicated Cart Button (with live count) + Primary Donate Action */}
-        <div className="flex items-center gap-2 shrink-0">
+        {/* Zone 3: Account + Dedicated Cart Button (with live count) + Primary Donate Action */}
+        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+          <button
+            type="button"
+            data-testid="header-account-btn"
+            aria-label={currentUserEmail ? `Tài khoản ${currentUserEmail}` : 'Đăng nhập hoặc đăng ký tài khoản'}
+            onClick={onOpenAccountModal}
+            className={`inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-2 text-xs sm:text-sm font-semibold rounded-lg border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+              currentUserEmail
+                ? 'bg-[#EDF5F0] text-[#0F6A4A] border-[#A7D3BC] hover:bg-[#DFEFE6]'
+                : 'bg-white text-[#15221B] border-[#D4DCD2] hover:bg-[#F5F8F5]'
+            }`}
+          >
+            <UserIcon className="w-4 h-4 text-[#0F6A4A] shrink-0" />
+            <span className="hidden lg:inline max-w-[110px] truncate">{shortAccountLabel}</span>
+            {currentUserEmail && (
+              <span
+                aria-hidden="true"
+                className="w-1.5 h-1.5 rounded-full bg-[#10B981] shrink-0"
+              />
+            )}
+          </button>
+
           <motion.button
             type="button"
             data-testid="header-cart-btn"

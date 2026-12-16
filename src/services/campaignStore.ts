@@ -437,7 +437,7 @@ export async function grantAdminRole(
 ): Promise<{ record: AdminUserRecord; syncedToCloud: boolean }> {
   const email = normalizeEmail(rawEmail);
   if (!isValidAdminEmail(email)) {
-    throw new Error('Email không hợp lệ. Vui lòng nhập đúng định dạng email Google.');
+    throw new Error('Email không hợp lệ. Vui lòng nhập đúng định dạng email tài khoản.');
   }
 
   const cleanName = displayName.trim().slice(0, 100) || 'Quản trị viên Ban Tổ Chức';

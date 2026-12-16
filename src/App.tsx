@@ -1,7 +1,16 @@
 import { useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion, MotionConfig } from 'motion/react';
 import { onAuthStateChanged, type User } from 'firebase/auth';
-import { auth, signInWithGoogle, signOutAccount } from './firebase';
+import {
+  auth,
+  refreshCurrentUserAuth,
+  registerWithEmailPassword,
+  requestPasswordReset,
+  resendVerificationEmail,
+  signInWithEmailPassword,
+  signInWithGoogle,
+  signOutAccount,
+} from './firebase';
 import {
   CAMPAIGN_ASSETS,
   CAMPAIGN_DATES,
@@ -69,6 +78,7 @@ import {
   generatePickupCode,
   isEligibleForCertificate,
   isEmailAuthorizedAdmin,
+  mapFirebaseAuthError,
   normalizeEmail,
 } from './utils/campaignLogic';
 import { ErrorBoundary } from './components/ErrorBoundary';
@@ -79,6 +89,7 @@ import { ProofGallerySection } from './components/ProofGallerySection';
 import { StorefrontSection } from './components/StorefrontSection';
 import { LeaderboardSection } from './components/LeaderboardSection';
 import { AdminPortalSection, type AdminSubTab } from './components/AdminPortalSection';
+import { AccountAuthModal } from './components/AccountAuthModal';
 import { CheckoutDrawer } from './components/CheckoutDrawer';
 import { CertificateModal } from './components/CertificateModal';
 import { OrderReceiptModal } from './components/OrderReceiptModal';
@@ -86,8 +97,13 @@ import { MusicPlayerBar } from './components/MusicPlayerBar';
 
 function CampaignAppContent() {
   const [currentUser, setCurrentUser] = useState<User | null>(null);
+  const [emailVerified, setEmailVerified] = useState(false);
   const [authReady, setAuthReady] = useState(false);
+  const [authBusy, setAuthBusy] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
+  const [authErrorProviderDisabled, setAuthErrorProviderDisabled] = useState(false);
+  const [authNotice, setAuthNotice] = useState<string | null>(null);
+  const [accountModalOpen, setAccountModalOpen] = useState(false);
   const [cloudVerifiedAdmin, setCloudVerifiedAdmin] = useState(false);
 
   const [firestoreContributions, setFirestoreContributions] = useState<ContributionRecord[]>([]);
@@ -139,9 +155,9 @@ function CampaignAppContent() {
     if (!currentUser) return false;
     return (
       cloudVerifiedAdmin ||
-      isEmailAuthorizedAdmin(currentUser.email, currentUser.emailVerified, adminRoster)
+      isEmailAuthorizedAdmin(currentUser.email, emailVerified, adminRoster)
     );
-  }, [currentUser, cloudVerifiedAdmin, adminRoster]);
+  }, [currentUser, emailVerified, cloudVerifiedAdmin, adminRoster]);
 
   // Effective active Admin Mode (requires verified admin AND admin role toggle)
   const isAdminMode = isAuthorizedAdmin && roleMode === 'admin';
@@ -154,8 +170,10 @@ function CampaignAppContent() {
   useEffect(() => {
     const unsubAuth = onAuthStateChanged(auth, (user) => {
       setCurrentUser(user);
+      setEmailVerified(Boolean(user?.emailVerified));
       setAuthReady(true);
       setAuthError(null);
+      setAuthErrorProviderDisabled(false);
       if (!user) {
         setCloudVerifiedAdmin(false);
         setRoleMode('user');
@@ -540,23 +558,144 @@ function CampaignAppContent() {
     return result;
   };
 
-  const handleSignInGoogle = async () => {
+  const clearAuthFeedback = () => {
     setAuthError(null);
+    setAuthErrorProviderDisabled(false);
+    setAuthNotice(null);
+  };
+
+  const applyFirebaseAuthError = (err: unknown, fallback: string) => {
+    const code =
+      err && typeof err === 'object' && 'code' in err ? String((err as { code: unknown }).code) : undefined;
+    const mapped = mapFirebaseAuthError(code, fallback);
+    setAuthError(mapped.message);
+    setAuthErrorProviderDisabled(mapped.isEmailProviderDisabled);
+  };
+
+  const handleSignInGoogle = async () => {
+    clearAuthFeedback();
+    setAuthBusy(true);
     try {
       await signInWithGoogle();
     } catch (err) {
       console.error('Google sign-in failed:', err);
-      setAuthError('Không thể hoàn tất đăng nhập Google. Vui lòng cho phép cửa sổ bật lên và thử lại.');
+      applyFirebaseAuthError(
+        err,
+        'Không thể hoàn tất đăng nhập Google. Vui lòng cho phép cửa sổ bật lên và thử lại.',
+      );
+    } finally {
+      setAuthBusy(false);
+    }
+  };
+
+  const handleSignInEmailPassword = async (email: string, password: string) => {
+    clearAuthFeedback();
+    setAuthBusy(true);
+    try {
+      const user = await signInWithEmailPassword(email, password);
+      setCurrentUser(user);
+      setEmailVerified(Boolean(user.emailVerified));
+      setAuthNotice(`Chào mừng ${user.displayName || user.email} đã đăng nhập thành công.`);
+    } catch (err) {
+      console.error('Email sign-in failed:', err);
+      applyFirebaseAuthError(err, 'Không thể đăng nhập bằng Email. Vui lòng kiểm tra lại thông tin.');
+    } finally {
+      setAuthBusy(false);
+    }
+  };
+
+  const handleRegisterEmailPassword = async (
+    displayName: string,
+    email: string,
+    password: string,
+  ) => {
+    clearAuthFeedback();
+    setAuthBusy(true);
+    try {
+      const user = await registerWithEmailPassword(displayName, email, password);
+      setCurrentUser(user);
+      setEmailVerified(Boolean(user.emailVerified));
+      setAuthNotice(
+        `Đã tạo tài khoản thành công cho ${user.email}. Vui lòng kiểm tra hộp thư để xác minh email.`,
+      );
+    } catch (err) {
+      console.error('Email registration failed:', err);
+      applyFirebaseAuthError(err, 'Không thể tạo tài khoản lúc này. Vui lòng thử lại.');
+    } finally {
+      setAuthBusy(false);
+    }
+  };
+
+  const handleResetPassword = async (email: string) => {
+    clearAuthFeedback();
+    setAuthBusy(true);
+    try {
+      await requestPasswordReset(email);
+      setAuthNotice(`Đã gửi liên kết đặt lại mật khẩu tới ${email}. Vui lòng kiểm tra hộp thư.`);
+    } catch (err) {
+      console.error('Password reset failed:', err);
+      applyFirebaseAuthError(err, 'Không thể gửi email đặt lại mật khẩu. Vui lòng kiểm tra lại email.');
+    } finally {
+      setAuthBusy(false);
+    }
+  };
+
+  const handleResendVerification = async () => {
+    clearAuthFeedback();
+    setAuthBusy(true);
+    try {
+      await resendVerificationEmail();
+      setAuthNotice('Đã gửi lại liên kết xác minh vào hộp thư của bạn (kiểm tra thêm mục Spam).');
+    } catch (err) {
+      console.error('Resend verification failed:', err);
+      applyFirebaseAuthError(err, 'Không thể gửi lại email xác minh lúc này. Vui lòng đợi ít phút.');
+    } finally {
+      setAuthBusy(false);
+    }
+  };
+
+  const handleRefreshVerification = async () => {
+    clearAuthFeedback();
+    setAuthBusy(true);
+    try {
+      const reloaded = await refreshCurrentUserAuth();
+      if (!reloaded) return;
+      setCurrentUser(reloaded);
+      setEmailVerified(Boolean(reloaded.emailVerified));
+      if (reloaded.emailVerified && reloaded.email) {
+        const exists = await checkCurrentUserCloudAdminDoc(reloaded.email);
+        setCloudVerifiedAdmin(exists);
+        if (exists) {
+          setRoleMode('admin');
+          setAuthNotice('Email đã xác minh thành công! Đã mở khóa quyền Quản trị viên.');
+        } else {
+          setAuthNotice('Email đã xác minh thành công!');
+        }
+      } else {
+        setAuthError(
+          'Email vẫn chưa được xác minh. Vui lòng mở thư xác nhận trong hộp thư của bạn rồi bấm lại nút này.',
+        );
+      }
+    } catch (err) {
+      console.error('Refresh verification failed:', err);
+      applyFirebaseAuthError(err, 'Không thể kiểm tra lại trạng thái xác minh.');
+    } finally {
+      setAuthBusy(false);
     }
   };
 
   const handleSignOut = async () => {
-    setAuthError(null);
+    clearAuthFeedback();
+    setAuthBusy(true);
     try {
       await signOutAccount();
+      setEmailVerified(false);
+      setCloudVerifiedAdmin(false);
       setRoleMode('user');
     } catch (err) {
       console.error('Sign out failed:', err);
+    } finally {
+      setAuthBusy(false);
     }
   };
 
@@ -569,6 +708,12 @@ function CampaignAppContent() {
           cartCount={totalCartCount}
           onOpenCart={handleOpenCartFromHeader}
           onOpenDonate={handleOpenDonateFromHeader}
+          currentUserEmail={currentUser?.email}
+          currentUserName={currentUser?.displayName}
+          onOpenAccountModal={() => {
+            clearAuthFeedback();
+            setAccountModalOpen(true);
+          }}
           isAuthorizedAdmin={isAuthorizedAdmin}
           roleMode={roleMode}
           onToggleRoleMode={(nextMode) => setRoleMode(nextMode)}
@@ -672,11 +817,21 @@ function CampaignAppContent() {
                   paymentQrConfig={paymentQrConfig}
                   adminRoster={adminRoster}
                   currentUser={currentUser}
+                  emailVerified={emailVerified}
                   isAuthorizedAdmin={isAuthorizedAdmin}
                   roleMode={roleMode}
+                  authBusy={authBusy}
                   authError={authError}
-                  onSignInGoogle={() => void handleSignInGoogle()}
-                  onSignOut={() => void handleSignOut()}
+                  authErrorProviderDisabled={authErrorProviderDisabled}
+                  authNotice={authNotice}
+                  onClearAuthFeedback={clearAuthFeedback}
+                  onSignInEmailPassword={handleSignInEmailPassword}
+                  onRegisterEmailPassword={handleRegisterEmailPassword}
+                  onResetPassword={handleResetPassword}
+                  onSignInGoogle={handleSignInGoogle}
+                  onResendVerification={handleResendVerification}
+                  onRefreshVerification={handleRefreshVerification}
+                  onSignOut={handleSignOut}
                   onSwitchToUserMode={() => {
                     setRoleMode('user');
                     handleSelectTab('home');
@@ -794,6 +949,30 @@ function CampaignAppContent() {
         <OrderReceiptModal
           contribution={activeReceipt}
           onClose={() => setActiveReceipt(null)}
+        />
+
+        <AccountAuthModal
+          isOpen={accountModalOpen}
+          currentUser={currentUser}
+          emailVerified={emailVerified}
+          isAuthorizedAdmin={isAuthorizedAdmin}
+          authBusy={authBusy}
+          authError={authError}
+          authErrorProviderDisabled={authErrorProviderDisabled}
+          authNotice={authNotice}
+          onClose={() => setAccountModalOpen(false)}
+          onClearAuthFeedback={clearAuthFeedback}
+          onSignInEmailPassword={handleSignInEmailPassword}
+          onRegisterEmailPassword={handleRegisterEmailPassword}
+          onResetPassword={handleResetPassword}
+          onSignInGoogle={handleSignInGoogle}
+          onResendVerification={handleResendVerification}
+          onRefreshVerification={handleRefreshVerification}
+          onSignOut={handleSignOut}
+          onOpenAdminPortal={() => {
+            setRoleMode('admin');
+            handleSelectTab('admin');
+          }}
         />
 
         <MusicPlayerBar />

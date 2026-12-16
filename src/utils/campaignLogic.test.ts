@@ -21,6 +21,7 @@ import {
   isValidAdminEmail,
   lookupByStudentOrCode,
   lookupCertificateByStudentId,
+  mapFirebaseAuthError,
   normalizeStudentId,
   parseDirectBuyerAmount,
   parseDirectBuyersMatrix,
@@ -28,6 +29,7 @@ import {
   parseStudentDirectoryText,
   pickRandomTrackIndex,
   searchStudentsLibrary,
+  validateAuthFormInput,
   validateCheckoutInput,
 } from './campaignLogic';
 import {
@@ -572,4 +574,60 @@ test('clampCertificateStyleOptions bounds scales and offsets safely for preview 
   assert.equal(clamped.metaOffsetY, -5);
   assert.equal(clamped.strokeEnhance, false);
 });
+
+test('validateAuthFormInput validates registration, sign-in, and password reset inputs accurately', () => {
+  const badEmail = validateAuthFormInput({
+    mode: 'login',
+    email: 'invalid-email',
+    password: 'password123',
+  });
+  assert.equal(badEmail.valid, false);
+  assert.ok(badEmail.error);
+
+  const shortPass = validateAuthFormInput({
+    mode: 'register',
+    displayName: 'Nguyễn Minh Anh',
+    email: '  MinhAnh@apd.edu.vn ',
+    password: '123',
+    confirmPassword: '123',
+  });
+  assert.equal(shortPass.valid, false);
+  assert.equal(shortPass.normalizedEmail, 'minhanh@apd.edu.vn');
+
+  const mismatchPass = validateAuthFormInput({
+    mode: 'register',
+    displayName: 'Nguyễn Minh Anh',
+    email: 'minhanh@apd.edu.vn',
+    password: 'password123',
+    confirmPassword: 'password456',
+  });
+  assert.equal(mismatchPass.valid, false);
+
+  const validRegister = validateAuthFormInput({
+    mode: 'register',
+    displayName: '  Nguyễn   Minh Anh ',
+    email: '  MinhAnh@apd.edu.vn ',
+    password: 'password123',
+    confirmPassword: 'password123',
+  });
+  assert.equal(validRegister.valid, true);
+  assert.equal(validRegister.error, null);
+  assert.equal(validRegister.cleanDisplayName, 'Nguyễn Minh Anh');
+  assert.equal(validRegister.normalizedEmail, 'minhanh@apd.edu.vn');
+
+  const validReset = validateAuthFormInput({
+    mode: 'reset',
+    email: 'minhanh@apd.edu.vn',
+  });
+  assert.equal(validReset.valid, true);
+
+  const disabledErr = mapFirebaseAuthError('auth/operation-not-allowed');
+  assert.equal(disabledErr.isEmailProviderDisabled, true);
+  assert.ok(disabledErr.message.includes('Email'));
+
+  const dupErr = mapFirebaseAuthError('auth/email-already-in-use');
+  assert.equal(dupErr.isEmailProviderDisabled, false);
+  assert.ok(dupErr.message.includes('đã có tài khoản'));
+});
+
 

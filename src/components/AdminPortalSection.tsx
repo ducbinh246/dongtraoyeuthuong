@@ -8,7 +8,6 @@ import {
   Download,
   FileSpreadsheet,
   Lock,
-  LogIn,
   LogOut,
   PenLine,
   Plus,
@@ -67,6 +66,7 @@ import {
 } from '../utils/campaignLogic';
 import { processProofImageFile, processSignatureImageFile } from '../utils/certificateCanvas';
 import { fetchStudentFromCloudByMssv, processPaymentQrImageFile } from '../services/campaignStore';
+import { AuthFormPanel } from './AuthFormPanel';
 import { PROOF_CATEGORY_LABELS } from './ProofGallerySection';
 
 export type AdminSubTab = 'lookup' | 'direct_sale' | 'proofs' | 'menu' | 'qr_cert' | 'admins_students';
@@ -82,11 +82,21 @@ interface AdminPortalSectionProps {
   paymentQrConfig: PaymentQrConfig;
   adminRoster: AdminUserRecord[];
   currentUser: User | null;
+  emailVerified: boolean;
   isAuthorizedAdmin: boolean;
   roleMode: AppRoleMode;
+  authBusy: boolean;
   authError: string | null;
-  onSignInGoogle: () => void;
-  onSignOut: () => void;
+  authErrorProviderDisabled: boolean;
+  authNotice: string | null;
+  onClearAuthFeedback: () => void;
+  onSignInEmailPassword: (email: string, password: string) => Promise<void>;
+  onRegisterEmailPassword: (displayName: string, email: string, password: string) => Promise<void>;
+  onResetPassword: (email: string) => Promise<void>;
+  onSignInGoogle: () => Promise<void> | void;
+  onResendVerification: () => Promise<void>;
+  onRefreshVerification: () => Promise<void>;
+  onSignOut: () => Promise<void> | void;
   onSwitchToUserMode: () => void;
   onUploadStudents: (records: StudentRecord[]) => Promise<{ count: number; syncedToCloud: boolean }>;
   onMarkPickedUp: (contribution: ContributionRecord) => Promise<void>;
@@ -150,9 +160,19 @@ export function AdminPortalSection({
   paymentQrConfig,
   adminRoster,
   currentUser,
+  emailVerified,
   isAuthorizedAdmin,
+  authBusy,
   authError,
+  authErrorProviderDisabled,
+  authNotice,
+  onClearAuthFeedback,
+  onSignInEmailPassword,
+  onRegisterEmailPassword,
+  onResetPassword,
   onSignInGoogle,
+  onResendVerification,
+  onRefreshVerification,
   onSignOut,
   onSwitchToUserMode,
   onUploadStudents,
@@ -773,7 +793,7 @@ export function AdminPortalSection({
     setAdminRoleError(null);
     const email = normalizeEmail(newAdminEmail);
     if (!isValidAdminEmail(email)) {
-      setAdminRoleError('Vui lòng nhập địa chỉ email Google hợp lệ (VD: nguyenvana@gmail.com).');
+      setAdminRoleError('Vui lòng nhập địa chỉ email hợp lệ (VD: nguyenvana@gmail.com).');
       return;
     }
     if (adminRoster.some((a) => normalizeEmail(a.email) === email)) {
@@ -964,7 +984,7 @@ export function AdminPortalSection({
             </div>
           </div>
 
-          {/* Sign-In Gate Card */}
+          {/* Sign-In & Direct Account Registration Gate Card */}
           <div className="bg-white border border-[#E2E7E0] rounded-2xl p-6 sm:p-8 text-center max-w-2xl mx-auto space-y-5 shadow-xs">
             <div className="w-12 h-12 rounded-2xl bg-[#EDF5F0] text-[#0F6A4A] flex items-center justify-center mx-auto">
               {currentUser ? <ShieldAlert className="w-6 h-6 text-[#D97706]" /> : <Lock className="w-6 h-6" />}
@@ -973,78 +993,49 @@ export function AdminPortalSection({
             {currentUser ? (
               <div className="space-y-2">
                 <h3 className="font-display text-2xl font-bold text-[#15221B]">
-                  Tài khoản chưa được cấp quyền Quản trị viên
+                  {emailVerified
+                    ? 'Tài khoản chưa được cấp quyền Quản trị viên'
+                    : 'Tài khoản đang chờ xác minh Email'}
                 </h3>
                 <p className="text-sm text-[#4B5D52] leading-relaxed">
-                  Bạn đang đăng nhập bằng <strong className="text-[#15221B]">{currentUser.email}</strong>.
-                  Tài khoản này hiện đang ở <strong>Chế độ Người dùng</strong> và không có quyền tra
-                  cứu đơn hàng hay điều chỉnh giá menu. Vui lòng liên hệ Quản trị viên chính để được
-                  chỉ định quyền quản trị.
+                  {emailVerified
+                    ? 'Tài khoản của bạn hiện đang ở Chế độ Người dùng. Nếu thuộc Ban Tổ Chức, hãy gửi email này cho Quản trị viên chính để được chỉ định quyền.'
+                    : 'Sau khi đăng ký trực tiếp trên web, bạn cần xác minh email đã đăng ký để kích hoạt đồng bộ đám mây và quyền Quản trị viên (nếu được cấp phép).'}
                 </p>
               </div>
             ) : (
               <div className="space-y-2">
                 <h3 className="font-display text-2xl font-bold text-[#15221B]">
-                  Đăng nhập tài khoản Quản trị viên Ban Tổ Chức
+                  Đăng nhập hoặc Đăng ký tài khoản trên web
                 </h3>
                 <p className="text-sm text-[#4B5D52] leading-relaxed">
-                  Vui lòng đăng nhập bằng tài khoản Google đã được chỉ định làm Quản trị viên để mở
-                  khóa công cụ tra cứu đơn hàng, điều chỉnh giá và phân quyền.
+                  Bạn có thể tạo tài khoản mới và đăng nhập trực tiếp bằng{' '}
+                  <strong className="text-[#15221B]">Email &amp; Mật khẩu</strong> (không cần dùng
+                  Google) hoặc đăng nhập nhanh bằng tài khoản Google đã được chỉ định.
                 </p>
               </div>
             )}
 
-            {authError && (
-              <p
-                role="alert"
-                className="text-xs font-medium text-[#B91C1C] bg-[#FEF2F2] border border-[#FECACA] rounded-lg px-4 py-2.5"
-              >
-                {authError}
-              </p>
-            )}
-
-            <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
-              {currentUser ? (
-                <>
-                  <button
-                    type="button"
-                    onClick={onSignOut}
-                    className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-semibold text-white bg-[#0F6A4A] rounded-lg hover:bg-[#0B5339] transition-colors cursor-pointer"
-                  >
-                    <LogOut className="w-4 h-4" />
-                    Đăng xuất & Đổi tài khoản
-                  </button>
-                  <button
-                    type="button"
-                    onClick={onSwitchToUserMode}
-                    className="px-5 py-2.5 text-sm font-semibold text-[#15221B] bg-[#F1F4F0] rounded-lg hover:bg-[#E2E7E0] transition-colors cursor-pointer"
-                  >
-                    Quay lại Chế độ Người dùng
-                  </button>
-                </>
-              ) : (
-                <>
-                  <motion.button
-                    type="button"
-                    whileHover={{ scale: 1.02 }}
-                    whileTap={{ scale: 0.97 }}
-                    data-testid="admin-google-signin-btn"
-                    onClick={onSignInGoogle}
-                    className="inline-flex items-center gap-2 px-6 py-3 text-sm font-semibold text-white bg-[#0F6A4A] rounded-xl hover:bg-[#0B5339] transition-colors cursor-pointer shadow-xs"
-                  >
-                    <LogIn className="w-4 h-4" />
-                    Đăng nhập Google Quản trị viên
-                  </motion.button>
-                  <button
-                    type="button"
-                    onClick={onSwitchToUserMode}
-                    className="px-5 py-3 text-sm font-semibold text-[#4B5D52] bg-[#F1F4F0] rounded-xl hover:bg-[#E2E7E0] transition-colors cursor-pointer"
-                  >
-                    Tiếp tục với Chế độ Người dùng
-                  </button>
-                </>
-              )}
-            </div>
+            <AuthFormPanel
+              currentUser={currentUser}
+              emailVerified={emailVerified}
+              isAuthorizedAdmin={isAuthorizedAdmin}
+              authBusy={authBusy}
+              authError={authError}
+              authErrorProviderDisabled={authErrorProviderDisabled}
+              authNotice={authNotice}
+              contextLabel="admin"
+              onClearAuthFeedback={onClearAuthFeedback}
+              onSignInEmailPassword={onSignInEmailPassword}
+              onRegisterEmailPassword={onRegisterEmailPassword}
+              onResetPassword={onResetPassword}
+              onSignInGoogle={onSignInGoogle}
+              onResendVerification={onResendVerification}
+              onRefreshVerification={onRefreshVerification}
+              onSignOut={onSignOut}
+              onSecondaryAction={onSwitchToUserMode}
+              secondaryActionLabel={currentUser ? 'Quay lại Chế độ Người dùng' : 'Tiếp tục với Chế độ Người dùng'}
+            />
           </div>
         </div>
       </section>
@@ -2700,8 +2691,8 @@ export function AdminPortalSection({
                   Kiểm soát Phân quyền Quản trị viên
                 </h3>
                 <p className="text-xs text-[#4B5D52] mt-1">
-                  Chỉ định thêm thành viên Ban Tổ Chức (theo email Google) để cấp toàn quyền tra cứu
-                  đơn hàng và điều chỉnh giá, hoặc hủy bỏ tư cách quản trị viên bất cứ lúc nào.
+                  Chỉ định thêm thành viên Ban Tổ Chức (theo email tài khoản đã đăng ký trên web hoặc
+                  Google) để cấp toàn quyền tra cứu đơn hàng và điều chỉnh giá, hoặc hủy bỏ bất cứ lúc nào.
                 </p>
               </div>
 
@@ -2723,7 +2714,7 @@ export function AdminPortalSection({
                       setNewAdminEmail(e.target.value);
                       setAdminRoleError(null);
                     }}
-                    placeholder="Nhập email Google (VD: thanhvien.btc@gmail.com)"
+                    placeholder="Nhập email tài khoản (VD: thanhvien.btc@gmail.com)"
                     className="sm:col-span-5 px-3.5 py-2.5 text-sm bg-white border border-[#D4DCD2] rounded-lg focus:outline-none focus:border-[#0F6A4A]"
                   />
                   <input
