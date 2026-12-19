@@ -36,10 +36,10 @@ export function StoriesSection() {
               Câu chuyện truyền cảm hứng · Khoa Kinh tế APD
             </p>
             <h2 className="font-display text-3xl sm:text-4xl lg:text-[2.6rem] font-bold text-white leading-[1.18] [text-wrap:balance] mb-3">
-              Mỗi gói bánh, ly trà đều mang hơi ấm của tuổi trẻ vượt qua núi đồi mùa đông
+              Mỗi tấm lòng sẻ chia đều mang hơi ấm của tuổi trẻ vượt qua núi đồi mùa đông
             </h2>
             <p className="text-sm sm:text-base text-white/88 leading-relaxed">
-              Những câu chuyện chân thực từ gian hàng gây quỹ Đông trao yêu thương tại Sảnh tầng 1,
+              Những câu chuyện chân thực từ chiến dịch gây quỹ Đông trao yêu thương tại Sảnh tầng 1,
               Tòa C — Học viện Chính sách và Phát triển.
             </p>
           </div>

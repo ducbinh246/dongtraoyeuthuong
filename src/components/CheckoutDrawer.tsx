@@ -1,14 +1,12 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { Award, Check, Copy, Download, Info, Minus, Plus, QrCode, X } from 'lucide-react';
+import { Award, Check, Copy, Download, Info, QrCode, X } from 'lucide-react';
 import {
   BANK_TRANSFER_INFO,
-  CAMPAIGN_LOCATION,
   CAMPAIGN_NAME,
   PICKUP_CODE_PREFIX,
 } from '../data/campaignData';
 import type {
-  CartItem,
   ContributionRecord,
   ContributionType,
   PaymentMethod,
@@ -16,8 +14,6 @@ import type {
   StudentRecord,
 } from '../types/campaign';
 import {
-  calculateCartItemPricing,
-  calculateCartTotals,
   calculateMealsFromAmount,
   CERTIFICATE_THRESHOLD_VND,
   formatVnd,
@@ -31,13 +27,10 @@ import {
 
 interface CheckoutDrawerProps {
   isOpen: boolean;
-  initialMode: ContributionType;
   initialDirectAmount: number;
-  cart: CartItem[];
   students: StudentRecord[];
   paymentQrConfig: PaymentQrConfig;
   onClose: () => void;
-  onUpdateCartQuantity: (productId: string, delta: number) => void;
   onSubmitContribution: (payload: {
     donorName: string;
     studentId: string;
@@ -247,17 +240,13 @@ async function exportPaymentQrPng(options: {
 
 export function CheckoutDrawer({
   isOpen,
-  initialMode,
   initialDirectAmount,
-  cart,
   students,
   paymentQrConfig,
   onClose,
-  onUpdateCartQuantity,
   onSubmitContribution,
 }: CheckoutDrawerProps) {
-  const [mode, setMode] = useState<ContributionType>(initialMode);
-  const [directAmount, setDirectAmount] = useState<number>(initialDirectAmount || 60_000);
+  const [directAmount, setDirectAmount] = useState<number>(initialDirectAmount || 50_000);
   const [studentId, setStudentId] = useState('');
   const [donorName, setDonorName] = useState('');
   const [className, setClassName] = useState('');
@@ -273,7 +262,6 @@ export function CheckoutDrawer({
 
   useEffect(() => {
     if (isOpen) {
-      setMode(initialMode);
       if (initialDirectAmount >= MIN_CONTRIBUTION_VND) {
         setDirectAmount(initialDirectAmount);
       }
@@ -281,11 +269,9 @@ export function CheckoutDrawer({
       setErrors({});
       setQrDownloadSuccess(false);
     }
-  }, [isOpen, initialMode, initialDirectAmount]);
+  }, [isOpen, initialDirectAmount]);
 
-  const cartPricing = useMemo(() => calculateCartTotals(cart), [cart]);
-
-  const effectiveAmount = mode === 'preorder' ? cartPricing.subtotal : directAmount;
+  const effectiveAmount = directAmount;
   const qualifiesForCertificate = isEligibleForCertificate(effectiveAmount);
   const missingForCertificate = getAmountRemainingForCertificate(effectiveAmount);
   const certificateProgressPct = Math.min(
@@ -293,13 +279,11 @@ export function CheckoutDrawer({
     Math.round((Math.max(0, effectiveAmount) / CERTIFICATE_THRESHOLD_VND) * 100),
   );
 
-  const itemsSummary = useMemo(() => {
-    if (mode === 'donation') {
-      return `Ủng hộ trực tiếp quỹ Đông trao yêu thương (${calculateMealsFromAmount(effectiveAmount)} suất cơm)`;
-    }
-    if (cart.length === 0) return '';
-    return `Mua hàng tại gian hàng · ${cart.map((item) => `${item.quantity}× ${item.product.name}`).join(', ')}`;
-  }, [mode, cart, effectiveAmount]);
+  const itemsSummary = useMemo(
+    () =>
+      `Ủng hộ trực tiếp quỹ Đông trao yêu thương (${calculateMealsFromAmount(effectiveAmount)} suất cơm)`,
+    [effectiveAmount],
+  );
 
   const handleStudentIdChange = (rawVal: string) => {
     setStudentId(rawVal);
@@ -355,12 +339,6 @@ export function CheckoutDrawer({
       message,
     });
 
-    if (mode === 'preorder' && cart.length === 0) {
-      validation.valid = false;
-      validation.errors.amount =
-        'Giỏ đặt trước đang trống. Hãy chọn ít nhất 1 món tại gian hàng hoặc chuyển sang Ủng hộ trực tiếp.';
-    }
-
     if (!validation.valid) {
       setErrors(validation.errors);
       return;
@@ -374,7 +352,7 @@ export function CheckoutDrawer({
         studentId: normalizeStudentId(studentId),
         className: className.trim(),
         amount: effectiveAmount,
-        type: mode,
+        type: 'donation',
         itemsSummary,
         pickupCode,
         paymentMethod,
@@ -415,15 +393,15 @@ export function CheckoutDrawer({
             <div className="px-6 py-4 border-b border-[#E2E7E0] flex items-center justify-between gap-4 shrink-0 bg-white">
               <div>
                 <h2 id="checkout-drawer-title" className="font-display text-2xl font-bold text-[#15221B]">
-                  Thanh toán & Đối chiếu đơn hàng
+                  Ủng hộ trực tiếp &amp; Mã QR
                 </h2>
                 <p className="text-xs text-[#4B5D52] mt-0.5">
-                  Nhận đồ tại {CAMPAIGN_LOCATION} bằng mã đối chiếu ngẫu nhiên
+                  Quét mã VietQR / MoMo / VNPay — Cấp Giấy Chứng Nhận tự động từ 50.000 đ
                 </p>
               </div>
               <button
                 type="button"
-                aria-label="Đóng cửa sổ thanh toán"
+                aria-label="Đóng cửa sổ ủng hộ"
                 onClick={onClose}
                 className="p-2 rounded-lg text-[#4B5D52] hover:bg-[#F1F4F0] hover:text-[#15221B] cursor-pointer"
               >
@@ -433,161 +411,40 @@ export function CheckoutDrawer({
 
             <form onSubmit={(e) => void handleSubmit(e)} className="flex flex-col flex-1 min-h-0">
               <div className="p-6 space-y-5 overflow-y-auto flex-1">
-                {/* Mode Switch */}
-                <div
-                  role="tablist"
-                  aria-label="Hình thức đóng góp"
-                  className="grid grid-cols-2 gap-1 p-1 bg-[#EDF2ED] rounded-lg"
-                >
-                  <button
-                    type="button"
-                    role="tab"
-                    aria-selected={mode === 'preorder'}
-                    onClick={() => {
-                      setMode('preorder');
-                      setErrors({});
-                    }}
-                    className={`py-2 text-xs font-semibold rounded-md transition-colors cursor-pointer ${
-                      mode === 'preorder'
-                        ? 'bg-white text-[#15221B] shadow-xs'
-                        : 'text-[#4B5D52] hover:text-[#15221B]'
-                    }`}
-                  >
-                    Đặt món gian hàng ({cart.reduce((s, i) => s + i.quantity, 0)})
-                  </button>
-                  <button
-                    type="button"
-                    role="tab"
-                    aria-selected={mode === 'donation'}
-                    onClick={() => {
-                      setMode('donation');
-                      setErrors({});
-                    }}
-                    className={`py-2 text-xs font-semibold rounded-md transition-colors cursor-pointer ${
-                      mode === 'donation'
-                        ? 'bg-white text-[#15221B] shadow-xs'
-                        : 'text-[#4B5D52] hover:text-[#15221B]'
-                    }`}
-                  >
-                    Ủng hộ trực tiếp
-                  </button>
+                {/* Direct Amount Selector */}
+                <div className="space-y-3">
+                  <p className="text-xs font-semibold text-[#15221B]">Chọn mức ủng hộ (VND)</p>
+                  <div className="grid grid-cols-4 gap-2">
+                    {DIRECT_PRESETS.map((amt) => (
+                      <button
+                        key={amt}
+                        type="button"
+                        onClick={() => setDirectAmount(amt)}
+                        className={`py-2 text-xs font-mono font-semibold rounded-lg border transition-colors cursor-pointer tabular-nums ${
+                          directAmount === amt
+                            ? 'bg-[#0F6A4A] text-white border-[#0F6A4A]'
+                            : 'bg-white text-[#15221B] border-[#D4DCD2] hover:border-[#0F6A4A]'
+                        }`}
+                      >
+                        {(amt / 1000).toLocaleString('vi-VN')}k
+                      </button>
+                    ))}
+                  </div>
+                  <div>
+                    <label htmlFor="custom-amount-input" className="block text-xs text-[#4B5D52] mb-1">
+                      Hoặc nhập số tiền tùy chọn (tối thiểu 1.000 đ)
+                    </label>
+                    <input
+                      id="custom-amount-input"
+                      type="number"
+                      min={MIN_CONTRIBUTION_VND}
+                      step={1000}
+                      value={directAmount}
+                      onChange={(e) => setDirectAmount(Number(e.target.value))}
+                      className="w-full px-3.5 py-2.5 text-sm font-mono bg-white border border-[#D4DCD2] rounded-lg focus:outline-none focus:border-[#0F6A4A] tabular-nums"
+                    />
+                  </div>
                 </div>
-
-                {/* Order Items OR Direct Amount Selector */}
-                {mode === 'preorder' ? (
-                  <div className="space-y-3">
-                    {cart.length === 0 ? (
-                      <div className="p-5 bg-[#F9FAF8] border border-[#E2E7E0] rounded-xl text-center space-y-2">
-                        <p className="text-sm font-medium text-[#15221B]">
-                          Chưa có món nào trong giỏ đặt trước
-                        </p>
-                        <p className="text-xs text-[#4B5D52]">
-                          Chọn đồ ăn vặt, đồ uống hoặc quà tặng ở Menu gian hàng, hoặc chuyển sang tab Ủng hộ trực tiếp.
-                        </p>
-                      </div>
-                    ) : (
-                      <div className="divide-y divide-[#EDF2ED] border border-[#E2E7E0] rounded-xl overflow-hidden">
-                        {cart.map((item) => {
-                          const pricing = calculateCartItemPricing(item.product, item.quantity);
-                          return (
-                            <div
-                              key={item.product.id}
-                              data-testid={`cart-item-row-${item.product.id}`}
-                              className="p-3.5 bg-[#F9FAF8] flex items-center justify-between gap-3"
-                            >
-                              <div className="min-w-0">
-                                <p className="text-sm font-semibold text-[#15221B] truncate">
-                                  {item.product.name}
-                                </p>
-                                <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 mt-0.5">
-                                  <span
-                                    data-testid={`cart-item-total-${item.product.id}`}
-                                    className="text-xs font-mono font-bold text-[#0F6A4A] tabular-nums"
-                                  >
-                                    {formatVnd(pricing.effectiveTotal)}
-                                  </span>
-                                  {pricing.savings > 0 ? (
-                                    <>
-                                      <span className="text-[11px] font-mono text-[#7A8A80] line-through tabular-nums">
-                                        {formatVnd(pricing.regularTotal)}
-                                      </span>
-                                      <span className="text-[11px] font-semibold text-[#B45309] bg-[#FEF3C7] px-1.5 py-0.5 rounded">
-                                        Combo 2 gói ({pricing.pairComboCount}×{formatVnd(pricing.pairComboPrice || 0)}
-                                        {pricing.remainderCount > 0
-                                          ? ` + ${pricing.remainderCount}×${formatVnd(pricing.unitPrice)}`
-                                          : ''}
-                                        )
-                                      </span>
-                                    </>
-                                  ) : (
-                                    <span className="text-xs font-mono text-[#5E7065] tabular-nums">
-                                      ({formatVnd(pricing.unitPrice)} × {item.quantity})
-                                    </span>
-                                  )}
-                                </div>
-                              </div>
-                              <div className="flex items-center gap-1.5 shrink-0">
-                                <button
-                                  type="button"
-                                  aria-label={`Giảm ${item.product.name}`}
-                                  onClick={() => onUpdateCartQuantity(item.product.id, -1)}
-                                  className="w-7 h-7 flex items-center justify-center rounded border border-[#D4DCD2] bg-white text-[#15221B] hover:bg-[#F1F4F0] cursor-pointer"
-                                >
-                                  <Minus className="w-3.5 h-3.5" />
-                                </button>
-                                <span className="w-6 text-center font-mono text-xs font-semibold tabular-nums">
-                                  {item.quantity}
-                                </span>
-                                <button
-                                  type="button"
-                                  aria-label={`Tăng ${item.product.name}`}
-                                  onClick={() => onUpdateCartQuantity(item.product.id, 1)}
-                                  className="w-7 h-7 flex items-center justify-center rounded border border-[#D4DCD2] bg-white text-[#15221B] hover:bg-[#F1F4F0] cursor-pointer"
-                                >
-                                  <Plus className="w-3.5 h-3.5" />
-                                </button>
-                              </div>
-                            </div>
-                          );
-                        })}
-                      </div>
-                    )}
-                  </div>
-                ) : (
-                  <div className="space-y-3">
-                    <p className="text-xs font-semibold text-[#15221B]">Chọn mức ủng hộ (VND)</p>
-                    <div className="grid grid-cols-4 gap-2">
-                      {DIRECT_PRESETS.map((amt) => (
-                        <button
-                          key={amt}
-                          type="button"
-                          onClick={() => setDirectAmount(amt)}
-                          className={`py-2 text-xs font-mono font-semibold rounded-lg border transition-colors cursor-pointer tabular-nums ${
-                            directAmount === amt
-                              ? 'bg-[#0F6A4A] text-white border-[#0F6A4A]'
-                              : 'bg-white text-[#15221B] border-[#D4DCD2] hover:border-[#0F6A4A]'
-                          }`}
-                        >
-                          {(amt / 1000).toLocaleString('vi-VN')}k
-                        </button>
-                      ))}
-                    </div>
-                    <div>
-                      <label htmlFor="custom-amount-input" className="block text-xs text-[#4B5D52] mb-1">
-                        Hoặc nhập số tiền tùy chọn (tối thiểu 1.000 đ)
-                      </label>
-                      <input
-                        id="custom-amount-input"
-                        type="number"
-                        min={MIN_CONTRIBUTION_VND}
-                        step={1000}
-                        value={directAmount}
-                        onChange={(e) => setDirectAmount(Number(e.target.value))}
-                        className="w-full px-3.5 py-2.5 text-sm font-mono bg-white border border-[#D4DCD2] rounded-lg focus:outline-none focus:border-[#0F6A4A] tabular-nums"
-                      />
-                    </div>
-                  </div>
-                )}
 
                 {/* Smart 50,000 VND Certificate Progress Bar & Guidance */}
                 <div
@@ -607,17 +464,17 @@ export function CheckoutDrawer({
                     <div className="flex-1 space-y-0.5">
                       {qualifiesForCertificate ? (
                         <p className="font-bold text-xs sm:text-[13px] leading-snug">
-                          Chúc mừng! Đơn hàng của bạn đã đủ điều kiện nhận Giấy Chứng Nhận
+                          Chúc mừng! Khoản ủng hộ của bạn đã đủ điều kiện nhận Giấy Chứng Nhận
                         </p>
                       ) : (
                         <p className="font-bold text-xs sm:text-[13px] leading-snug">
-                          Mua thêm {formatVnd(missingForCertificate)} nữa để nhận Giấy Chứng Nhận Nhà Hảo Tâm
+                          Ủng hộ thêm {formatVnd(missingForCertificate)} nữa để nhận Giấy Chứng Nhận Nhà Hảo Tâm
                         </p>
                       )}
                       <p className="opacity-90 text-[11px]">
                         {qualifiesForCertificate
-                          ? 'Đơn từ 50.000 đ trở lên nhận ngay Giấy Chứng Nhận Nhà Hảo Tâm bản ngang sau khi xác nhận.'
-                          : 'Áp dụng cho đơn từ 50.000 đ trở lên. Đơn hiện tại vẫn nhận đầy đủ mã đối chiếu nhận hàng.'}
+                          ? 'Mức ủng hộ từ 50.000 đ trở lên nhận ngay Giấy Chứng Nhận Nhà Hảo Tâm bản ngang sau khi xác nhận.'
+                          : 'Áp dụng cho mức ủng hộ từ 50.000 đ trở lên. Khoản đóng góp hiện tại vẫn được cấp mã đối chiếu đầy đủ.'}
                       </p>
                     </div>
                   </div>
@@ -915,12 +772,6 @@ export function CheckoutDrawer({
 
               {/* Sticky Submit Footer */}
               <div className="px-6 py-4 bg-white border-t border-[#E2E7E0] space-y-2 shrink-0">
-                {mode === 'preorder' && cartPricing.totalSavings > 0 && (
-                  <div className="flex items-center justify-between text-xs text-[#0F6A4A] font-semibold">
-                    <span>Đã tự động giảm ưu đãi combo 2 gói</span>
-                    <span className="font-mono tabular-nums">-{formatVnd(cartPricing.totalSavings)}</span>
-                  </div>
-                )}
                 <div className="flex items-center justify-between text-sm">
                   <span className="text-[#4B5D52]">Tổng đóng góp</span>
                   <span

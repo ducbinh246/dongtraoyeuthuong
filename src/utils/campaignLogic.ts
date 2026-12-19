@@ -6,11 +6,7 @@ import {
 } from '../data/campaignData';
 import type {
   AdminUserRecord,
-  CampaignProduct,
   CampaignStats,
-  CartItem,
-  CartItemPricing,
-  CartPricingSummary,
   CertificateFontPreset,
   CertificateStyleOptions,
   CertificateTextAlign,
@@ -20,7 +16,6 @@ import type {
   DirectBuyerSkippedRow,
   LeaderboardEntry,
   LookupResult,
-  MenuAdminState,
   ParsedDirectBuyerRow,
   StudentCertificateLookupResult,
   StudentRecord,
@@ -42,71 +37,6 @@ export function getAmountRemainingForCertificate(amount: number): number {
   return Math.max(0, CERTIFICATE_THRESHOLD_VND - safe);
 }
 
-export function calculateCartItemPricing(
-  product: CampaignProduct,
-  quantity: number,
-): CartItemPricing {
-  const safeQty = Number.isFinite(quantity) && quantity > 0 ? Math.floor(quantity) : 0;
-  const unitPrice = Number.isFinite(product.price) && product.price > 0 ? Math.round(product.price) : 0;
-  const regularTotal = unitPrice * safeQty;
-
-  const hasValidPairCombo =
-    typeof product.pairComboPrice === 'number' &&
-    Number.isFinite(product.pairComboPrice) &&
-    product.pairComboPrice > 0 &&
-    product.pairComboPrice < unitPrice * 2;
-
-  if (!hasValidPairCombo || safeQty < 2) {
-    return {
-      unitPrice,
-      quantity: safeQty,
-      regularTotal,
-      effectiveTotal: regularTotal,
-      savings: 0,
-      pairComboCount: 0,
-      remainderCount: safeQty,
-      pairComboPrice: hasValidPairCombo ? Math.round(product.pairComboPrice!) : null,
-    };
-  }
-
-  const pairComboPrice = Math.round(product.pairComboPrice!);
-  const pairComboCount = Math.floor(safeQty / 2);
-  const remainderCount = safeQty % 2;
-  const effectiveTotal = pairComboCount * pairComboPrice + remainderCount * unitPrice;
-
-  return {
-    unitPrice,
-    quantity: safeQty,
-    regularTotal,
-    effectiveTotal,
-    savings: Math.max(0, regularTotal - effectiveTotal),
-    pairComboCount,
-    remainderCount,
-    pairComboPrice,
-  };
-}
-
-export function calculateCartTotals(cart: CartItem[]): CartPricingSummary {
-  let subtotal = 0;
-  let regularSubtotal = 0;
-  let totalSavings = 0;
-  let itemCount = 0;
-
-  for (const item of cart) {
-    const pricing = calculateCartItemPricing(item.product, item.quantity);
-    subtotal += pricing.effectiveTotal;
-    regularSubtotal += pricing.regularTotal;
-    totalSavings += pricing.savings;
-    itemCount += pricing.quantity;
-  }
-
-  return {
-    subtotal,
-    regularSubtotal,
-    totalSavings,
-    itemCount,
-  };
-}
 
 export function normalizeEmail(raw: string): string {
   return raw.trim().toLowerCase();
@@ -171,45 +101,6 @@ export function generatePickupCode(
   return VALID_PICKUP_REGEX.test(code) ? code : `${PICKUP_CODE_PREFIX}-102938`;
 }
 
-export function applyMenuAdminState(
-  baseProducts: CampaignProduct[],
-  adminState: MenuAdminState,
-): CampaignProduct[] {
-  const updatedBase = baseProducts.map((product) => {
-    const override = adminState.overrides[product.id];
-    if (!override) return product;
-    const safePrice =
-      Number.isFinite(override.price) && override.price >= MIN_CONTRIBUTION_VND
-        ? Math.round(override.price)
-        : product.price;
-    return {
-      ...product,
-      price: safePrice,
-      inStock: typeof override.inStock === 'boolean' ? override.inStock : product.inStock,
-      comboNote: override.comboNote !== undefined ? override.comboNote : product.comboNote,
-    };
-  });
-
-  const existingIds = new Set(updatedBase.map((p) => p.id));
-  const safeCustom = (adminState.customProducts || [])
-    .filter((item) => item && item.id && !existingIds.has(item.id))
-    .map((item) => {
-      const override = adminState.overrides[item.id];
-      if (!override) return item;
-      const safePrice =
-        Number.isFinite(override.price) && override.price >= MIN_CONTRIBUTION_VND
-          ? Math.round(override.price)
-          : item.price;
-      return {
-        ...item,
-        price: safePrice,
-        inStock: typeof override.inStock === 'boolean' ? override.inStock : item.inStock,
-        comboNote: override.comboNote !== undefined ? override.comboNote : item.comboNote,
-      };
-    });
-
-  return [...updatedBase, ...safeCustom];
-}
 
 export function pickRandomTrackIndex(
   total: number,
@@ -532,7 +423,7 @@ export function lookupCertificateByStudentId(
             studentId: normalizedMssv,
             className: resolvedClass,
             amount: totalAmount,
-            itemsSummary: `Tổng hợp ${contributionCount} lượt ủng hộ / mua trực tiếp tại gian hàng`,
+            itemsSummary: `Tổng hợp ${contributionCount} lượt ủng hộ & đóng góp`,
           };
   }
 

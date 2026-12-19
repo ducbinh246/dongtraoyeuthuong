@@ -10,9 +10,7 @@ import {
   Lock,
   LogOut,
   PenLine,
-  Plus,
   QrCode,
-  RotateCcw,
   Search,
   ShieldAlert,
   ShieldCheck,
@@ -37,11 +35,8 @@ import {
 import type {
   AdminUserRecord,
   AppRoleMode,
-  CampaignProduct,
   CertificateConfig,
   ContributionRecord,
-  MenuAdminState,
-  MenuCategory,
   ParsedDirectBuyerRow,
   PaymentQrConfig,
   ProofCategory,
@@ -69,15 +64,13 @@ import { fetchStudentFromCloudByMssv, processPaymentQrImageFile } from '../servi
 import { AuthFormPanel } from './AuthFormPanel';
 import { PROOF_CATEGORY_LABELS } from './ProofGallerySection';
 
-export type AdminSubTab = 'lookup' | 'direct_sale' | 'proofs' | 'menu' | 'qr_cert' | 'admins_students';
+export type AdminSubTab = 'lookup' | 'direct_sale' | 'proofs' | 'qr_cert' | 'admins_students';
 
 interface AdminPortalSectionProps {
   activeSubTab: AdminSubTab;
   onSubTabChange: (tab: AdminSubTab) => void;
   students: StudentRecord[];
   contributions: ContributionRecord[];
-  products: CampaignProduct[];
-  menuAdminState: MenuAdminState;
   certificateConfig: CertificateConfig;
   paymentQrConfig: PaymentQrConfig;
   adminRoster: AdminUserRecord[];
@@ -101,7 +94,6 @@ interface AdminPortalSectionProps {
   onUploadStudents: (records: StudentRecord[]) => Promise<{ count: number; syncedToCloud: boolean }>;
   onMarkPickedUp: (contribution: ContributionRecord) => Promise<void>;
   onViewCertificate: (contribution: ContributionRecord) => void;
-  onSaveMenuAdminState: (nextState: MenuAdminState) => Promise<{ syncedToCloud: boolean }>;
   onSaveCertificateConfig: (nextConfig: CertificateConfig) => Promise<{ syncedToCloud: boolean }>;
   onSavePaymentQrConfig: (nextConfig: PaymentQrConfig) => Promise<{ syncedToCloud: boolean }>;
   onGrantAdmin: (email: string, displayName: string) => Promise<{ syncedToCloud: boolean }>;
@@ -137,25 +129,17 @@ const SAMPLE_CSV = [
 ].join('\n');
 
 const SAMPLE_DIRECT_BUYERS_ROWS = [
-  ['MSV', 'Họ và tên', 'Lớp', 'Số tiền', 'Món đã mua', 'Hình thức'],
-  ['71731011001', 'Lê Bá Quang Anh', 'DAUTHAU17A', '55000', '1 Combo Ấm Áp', 'Tiền mặt'],
-  ['71731011050', '', '', '30000', '2 Trà thái xanh', 'Chuyển khoản QR'],
-  ['71731011100', 'Lê Thị Lan Anh', 'KTNNL17A', '65000', '1 Combo Ấm Áp + 2 Cá bò', 'Tiền mặt'],
+  ['MSV', 'Họ và tên', 'Lớp', 'Số tiền', 'Nội dung', 'Hình thức'],
+  ['71731011001', 'Lê Bá Quang Anh', 'DAUTHAU17A', '50000', 'Ủng hộ trực tiếp tại Sảnh Tòa C', 'Tiền mặt'],
+  ['71731011050', '', '', '30000', 'Đóng góp quỹ Đông trao yêu thương', 'Chuyển khoản QR'],
+  ['71731011100', 'Lê Thị Lan Anh', 'KTNNL17A', '100000', 'Ủng hộ trực tiếp', 'Tiền mặt'],
 ];
-
-const CATEGORY_LABELS: Record<MenuCategory, string> = {
-  food: 'Đồ ăn',
-  drink: 'Đồ uống',
-  gift: 'Quà tặng',
-};
 
 export function AdminPortalSection({
   activeSubTab,
   onSubTabChange,
   students,
   contributions,
-  products,
-  menuAdminState,
   certificateConfig,
   paymentQrConfig,
   adminRoster,
@@ -178,7 +162,6 @@ export function AdminPortalSection({
   onUploadStudents,
   onMarkPickedUp,
   onViewCertificate,
-  onSaveMenuAdminState,
   onSaveCertificateConfig,
   onSavePaymentQrConfig,
   onGrantAdmin,
@@ -199,8 +182,8 @@ export function AdminPortalSection({
   const [directMsv, setDirectMsv] = useState('');
   const [directName, setDirectName] = useState('');
   const [directClass, setDirectClass] = useState('');
-  const [directAmount, setDirectAmount] = useState('55000');
-  const [directSummary, setDirectSummary] = useState('Combo Ấm Áp (1 Trà thái xanh + 1 Chân gà + 1 Xúc xích + 1 Lego)');
+  const [directAmount, setDirectAmount] = useState('50000');
+  const [directSummary, setDirectSummary] = useState('Ủng hộ trực tiếp tại Sảnh tầng 1, Tòa C');
   const [directChannel, setDirectChannel] = useState<'cash' | 'vietqr'>('cash');
   const [savingDirect, setSavingDirect] = useState(false);
   const [directError, setDirectError] = useState<string | null>(null);
@@ -237,19 +220,7 @@ export function AdminPortalSection({
   const [proofNotice, setProofNotice] = useState<string | null>(null);
   const [pendingDeleteProofId, setPendingDeleteProofId] = useState<string | null>(null);
 
-  // Sub-tab 2: Admin Menu Price Editor state
-  const [priceDrafts, setPriceDrafts] = useState<
-    Record<string, { price: string; comboNote: string; inStock: boolean }>
-  >({});
-  const [priceNotice, setPriceNotice] = useState<string | null>(null);
-  const [savingPrices, setSavingPrices] = useState(false);
-  const [newItemName, setNewItemName] = useState('');
-  const [newItemCategory, setNewItemCategory] = useState<MenuCategory>('food');
-  const [newItemPrice, setNewItemPrice] = useState('10000');
-  const [newItemUnit, setNewItemUnit] = useState('1 phần');
-  const [newItemCombo, setNewItemCombo] = useState('');
-
-  // Sub-tab 3: Payment QR + Certificate Signature state
+  // Sub-tab: Payment QR + Certificate Signature state
   const [draftQrDataUrl, setDraftQrDataUrl] = useState(paymentQrConfig.qrImageDataUrl);
   const [draftBankName, setDraftBankName] = useState(paymentQrConfig.bankName);
   const [draftAccountNumber, setDraftAccountNumber] = useState(paymentQrConfig.accountNumber);
@@ -288,17 +259,6 @@ export function AdminPortalSection({
     setDraftSignerRole(certificateConfig.signerRole);
   }, [certificateConfig]);
 
-  useEffect(() => {
-    const nextDrafts: Record<string, { price: string; comboNote: string; inStock: boolean }> = {};
-    for (const product of products) {
-      nextDrafts[product.id] = {
-        price: String(product.price),
-        comboNote: product.comboNote || '',
-        inStock: product.inStock,
-      };
-    }
-    setPriceDrafts(nextDrafts);
-  }, [products]);
 
   const localLookup = useMemo(
     () => lookupByStudentOrCode(submittedQuery, students, contributions),
@@ -384,8 +344,8 @@ export function AdminPortalSection({
     setSavingDirect(true);
     try {
       const channelLabel = directChannel === 'cash' ? 'Tiền mặt tại quầy' : 'VietQR tại quầy';
-      const baseSummary = directSummary.trim() || 'Mua trực tiếp tại gian hàng Sảnh Tòa C';
-      const fullSummary = `Mua trực tiếp (${channelLabel}): ${baseSummary}`.slice(0, 240);
+      const baseSummary = directSummary.trim() || 'Ủng hộ trực tiếp tại Sảnh tầng 1, Tòa C';
+      const fullSummary = `Ghi nhận trực tiếp (${channelLabel}): ${baseSummary}`.slice(0, 240);
 
       const previousTotal = directMsvLookup.totalAmount;
       const result = await onRecordDirectPurchase({
@@ -603,95 +563,6 @@ export function AdminPortalSection({
     }
   };
 
-  const handleSaveMenuPrices = async () => {
-    setSavingPrices(true);
-    setPriceNotice(null);
-    try {
-      const nextOverrides: MenuAdminState['overrides'] = {};
-      for (const product of products) {
-        const draft = priceDrafts[product.id];
-        if (!draft) continue;
-        const parsedPrice = Math.max(
-          MIN_CONTRIBUTION_VND,
-          Math.round(Number(draft.price) || product.price),
-        );
-        nextOverrides[product.id] = {
-          price: parsedPrice,
-          inStock: draft.inStock,
-          comboNote: draft.comboNote.trim() || undefined,
-        };
-      }
-      const result = await onSaveMenuAdminState({
-        ...menuAdminState,
-        overrides: nextOverrides,
-      });
-      setPriceNotice(
-        result.syncedToCloud
-          ? 'Đã đồng bộ bảng giá menu mới lên Firebase và cập nhật gian hàng tức thì.'
-          : 'Đã cập nhật bảng giá menu cục bộ ngay lập tức.',
-      );
-    } finally {
-      setSavingPrices(false);
-    }
-  };
-
-  const handleResetMenuPrices = async () => {
-    setSavingPrices(true);
-    setPriceNotice(null);
-    try {
-      await onSaveMenuAdminState({ overrides: {}, customProducts: [] });
-      setPriceNotice('Đã khôi phục toàn bộ bảng giá về Menu gốc ban đầu.');
-    } finally {
-      setSavingPrices(false);
-    }
-  };
-
-  const handleAddNewMenuItem = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const cleanName = newItemName.trim();
-    const parsedPrice = Math.round(Number(newItemPrice) || 0);
-    if (cleanName.length < 2 || parsedPrice < MIN_CONTRIBUTION_VND) {
-      setPriceNotice('Vui lòng nhập tên món (tối thiểu 2 ký tự) và giá từ 1.000 đ trở lên.');
-      return;
-    }
-
-    // 100% clean person-free product images by category
-    const imageByCategory: Record<MenuCategory, string> = {
-      food: CAMPAIGN_ASSETS.snacksFlatlay1,
-      drink: CAMPAIGN_ASSETS.menuTraTac,
-      gift: CAMPAIGN_ASSETS.menuMocKhoa,
-    };
-
-    const created: CampaignProduct = {
-      id: `custom-${Date.now().toString(36)}`,
-      name: cleanName,
-      category: newItemCategory,
-      categoryLabel: CATEGORY_LABELS[newItemCategory],
-      price: parsedPrice,
-      unitLabel: newItemUnit.trim() || '1 phần',
-      comboNote: newItemCombo.trim() || undefined,
-      shortDescription: `Món bổ sung tại gian hàng ${CAMPAIGN_NAME} — Khoa Kinh tế APD.`,
-      specs: `${formatVnd(parsedPrice)} / ${newItemUnit.trim() || '1 phần'}`,
-      imageUrl: imageByCategory[newItemCategory],
-      imageAlt: cleanName,
-      inStock: true,
-      isCustom: true,
-    };
-
-    setSavingPrices(true);
-    try {
-      await onSaveMenuAdminState({
-        ...menuAdminState,
-        customProducts: [...menuAdminState.customProducts, created],
-      });
-      setNewItemName('');
-      setNewItemPrice('10000');
-      setNewItemCombo('');
-      setPriceNotice(`Đã thêm món "${cleanName}" (${formatVnd(parsedPrice)}) vào Menu gian hàng.`);
-    } finally {
-      setSavingPrices(false);
-    }
-  };
 
   const handleQrFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -719,7 +590,7 @@ export function AdminPortalSection({
       setQrNotice(
         result.syncedToCloud
           ? 'Đã đồng bộ mã QR thanh toán mới lên Firebase cho tất cả thiết bị.'
-          : 'Đã lưu mã QR thanh toán mới cho gian hàng.',
+          : 'Đã lưu mã QR thanh toán mới cho chiến dịch.',
       );
     } finally {
       setSavingQr(false);
@@ -899,9 +770,9 @@ export function AdminPortalSection({
               Chế độ Người dùng & Cổng Quản trị viên
             </h2>
             <p className="text-sm sm:text-base text-white/85 max-w-2xl leading-relaxed">
-              Chức năng tra cứu đơn hàng, đối chiếu giao nhận, chỉnh sửa giá menu và phân quyền quản
-              trị viên được bảo vệ nghiêm ngặt — chỉ dành riêng cho tài khoản Quản trị viên được ủy
-              quyền.
+              Chức năng tra cứu đóng góp, ghi nhận MSV trực tiếp, quản lý ảnh minh chứng và phân
+              quyền quản trị viên được bảo vệ nghiêm ngặt — chỉ dành riêng cho tài khoản Quản trị
+              viên được ủy quyền.
             </p>
           </div>
         </div>
@@ -929,19 +800,19 @@ export function AdminPortalSection({
               <ul className="space-y-2 text-sm text-[#37463D]">
                 <li className="flex items-start gap-2">
                   <Check className="w-4 h-4 text-[#0F6A4A] shrink-0 mt-0.5" />
-                  <span>Xem hành trình thiện nguyện, hình ảnh gian hàng & nghe nhạc chiến dịch</span>
+                  <span>Xem hành trình thiện nguyện, ảnh minh chứng &amp; nghe nhạc chiến dịch</span>
                 </li>
                 <li className="flex items-start gap-2">
                   <Check className="w-4 h-4 text-[#0F6A4A] shrink-0 mt-0.5" />
-                  <span>Đặt trước đồ ăn vặt, đồ uống, quà tặng hoặc ủng hộ trực tuyến</span>
+                  <span>Ủng hộ trực tiếp qua VietQR, MoMo, VNPay và tra cứu MSV cộng dồn</span>
                 </li>
                 <li className="flex items-start gap-2">
                   <Check className="w-4 h-4 text-[#0F6A4A] shrink-0 mt-0.5" />
-                  <span>Tải mã QR thanh toán (PNG) về máy và nhận mã đối chiếu đơn hàng</span>
+                  <span>Tải mã QR thanh toán (PNG) về máy và nhận mã đối chiếu đóng góp</span>
                 </li>
                 <li className="flex items-start gap-2">
                   <Check className="w-4 h-4 text-[#0F6A4A] shrink-0 mt-0.5" />
-                  <span>Nhận Giấy Chứng Nhận Nhà Hảo Tâm bản ngang cho đơn từ 50.000 đ trở lên</span>
+                  <span>Nhận Giấy Chứng Nhận Nhà Hảo Tâm bản ngang từ 50.000 đ trở lên</span>
                 </li>
               </ul>
             </div>
@@ -966,11 +837,11 @@ export function AdminPortalSection({
               <ul className="space-y-2 text-sm text-white/90">
                 <li className="flex items-start gap-2">
                   <Check className="w-4 h-4 text-[#FACC15] shrink-0 mt-0.5" />
-                  <span>Tra cứu toàn bộ đơn hàng theo MSV / mã đối chiếu & xác nhận giao hàng</span>
+                  <span>Tra cứu đóng góp theo MSV / mã đối chiếu &amp; nhập danh sách Excel/CSV</span>
                 </li>
                 <li className="flex items-start gap-2">
                   <Check className="w-4 h-4 text-[#FACC15] shrink-0 mt-0.5" />
-                  <span>Điều chỉnh giá menu gian hàng, tình trạng kho và thêm món mới</span>
+                  <span>Đăng tải ảnh minh chứng sao kê và hoạt động trao quà thiện nguyện</span>
                 </li>
                 <li className="flex items-start gap-2">
                   <Check className="w-4 h-4 text-[#FACC15] shrink-0 mt-0.5" />
@@ -1059,8 +930,8 @@ export function AdminPortalSection({
               Trung tâm Quản trị {CAMPAIGN_NAME}
             </h2>
             <p className="text-sm text-white/80 max-w-2xl">
-              Toàn quyền tra cứu đơn hàng & đối chiếu nhận đồ, điều chỉnh bảng giá menu, cập nhật mã
-              QR thanh toán, chữ ký chứng nhận và chỉ định / hủy bỏ tư cách quản trị viên.
+              Toàn quyền ghi nhận &amp; tra cứu đóng góp theo MSV, quản lý ảnh minh chứng, cập nhật
+              mã QR thanh toán, chữ ký chứng nhận và chỉ định / hủy bỏ tư cách quản trị viên.
             </p>
           </div>
 
@@ -1095,7 +966,7 @@ export function AdminPortalSection({
             [
               {
                 id: 'direct_sale',
-                label: 'Mua trực tiếp & Nhập file (MSV)',
+                label: 'Ghi nhận trực tiếp & Nhập file (MSV)',
               },
               {
                 id: 'proofs',
@@ -1103,11 +974,7 @@ export function AdminPortalSection({
               },
               {
                 id: 'lookup',
-                label: `Tra cứu đơn hàng (${contributions.length})`,
-              },
-              {
-                id: 'menu',
-                label: `Điều chỉnh giá Menu (${products.length})`,
+                label: `Tra cứu đóng góp (${contributions.length})`,
               },
               {
                 id: 'qr_cert',
@@ -1165,29 +1032,29 @@ export function AdminPortalSection({
                 <div className="flex flex-wrap gap-2">
                   {[
                     {
-                      label: 'Combo Ấm Áp (55.000 đ)',
-                      amount: 55_000,
-                      summary: '1 Combo Ấm Áp (Trà thái xanh + Chân gà + Xúc xích + Lego)',
-                    },
-                    {
-                      label: 'Đơn chuẩn chứng nhận (50.000 đ)',
+                      label: 'Chuẩn chứng nhận (50.000 đ)',
                       amount: 50_000,
-                      summary: 'Đơn mua trực tiếp tại gian hàng (50.000 đ)',
+                      summary: 'Ủng hộ trực tiếp tại Sảnh Tòa C (50.000 đ)',
                     },
                     {
-                      label: 'Mua lẻ 20.000 đ',
+                      label: 'Mức 20.000 đ',
                       amount: 20_000,
-                      summary: 'Đồ ăn vặt & đồ uống mua trực tiếp tại gian hàng',
+                      summary: 'Ủng hộ trực tiếp quỹ Đông trao yêu thương',
                     },
                     {
-                      label: 'Mua lẻ 30.000 đ',
+                      label: 'Mức 30.000 đ',
                       amount: 30_000,
-                      summary: 'Đồ ăn vặt & đồ uống mua trực tiếp tại gian hàng',
+                      summary: 'Ủng hộ trực tiếp quỹ Đông trao yêu thương (1 suất cơm)',
                     },
                     {
-                      label: 'Ủng hộ 100.000 đ',
+                      label: 'Mức 100.000 đ',
                       amount: 100_000,
-                      summary: 'Mua trực tiếp & ủng hộ thêm quỹ tại gian hàng',
+                      summary: 'Ủng hộ trực tiếp quỹ Đông trao yêu thương',
+                    },
+                    {
+                      label: 'Mức 200.000 đ',
+                      amount: 200_000,
+                      summary: 'Ủng hộ trực tiếp quỹ Đông trao yêu thương',
                     },
                   ].map((preset) => (
                     <button
@@ -1298,7 +1165,7 @@ export function AdminPortalSection({
                     type="text"
                     value={directSummary}
                     onChange={(e) => setDirectSummary(e.target.value)}
-                    placeholder="VD: 1 Combo Ấm Áp, 2 Trà thái xanh..."
+                    placeholder="VD: Ủng hộ trực tiếp tại Sảnh Tòa C..."
                     className="w-full px-3.5 py-2.5 text-sm bg-white border border-[#D4DCD2] rounded-lg focus:outline-none focus:border-[#0F6A4A]"
                   />
                 </div>
@@ -1515,7 +1382,7 @@ export function AdminPortalSection({
                     setBatchImportError(null);
                     setBatchImportNotice(null);
                   }}
-                  placeholder={`MSV,Họ và tên,Lớp,Số tiền,Món đã mua,Hình thức\n71731011001,Lê Bá Quang Anh,DAUTHAU17A,55000,1 Combo Ấm Áp,Tiền mặt`}
+                  placeholder={`MSV,Họ và tên,Lớp,Số tiền,Nội dung,Hình thức\n71731011001,Lê Bá Quang Anh,DAUTHAU17A,50000,Ủng hộ trực tiếp,Tiền mặt`}
                   className="w-full p-3.5 text-xs font-mono bg-[#F9FAF8] border border-[#D4DCD2] rounded-xl text-[#15221B] placeholder:text-[#7A8A80] focus:outline-none focus:border-[#0F6A4A]"
                 />
               )}
@@ -2155,12 +2022,12 @@ export function AdminPortalSection({
             {/* Recent Orders Queue for Quick Admin Verification */}
             <div className="pt-5 border-t border-[#E2E7E0] space-y-3">
               <h3 className="text-sm font-bold text-[#15221B]">
-                Danh sách đơn hàng gần nhất ({contributions.length})
+                Danh sách đóng góp gần nhất ({contributions.length})
               </h3>
               {contributions.length === 0 ? (
                 <p className="text-xs text-[#5E7065] bg-[#F9FAF8] border border-[#E2E7E0] rounded-xl p-5 text-center">
-                  Chưa có đơn hàng nào được ghi nhận. Khi người dùng đặt món hoặc ủng hộ, danh sách
-                  đối chiếu sẽ tự động xuất hiện tại đây.
+                  Chưa có khoản đóng góp nào được ghi nhận. Khi người dùng ủng hộ trực tiếp hoặc ban
+                  tổ chức ghi nhận MSV, danh sách đối chiếu sẽ tự động xuất hiện tại đây.
                 </p>
               ) : (
                 <div className="divide-y divide-[#EDF2ED] border border-[#E2E7E0] rounded-xl overflow-hidden">
@@ -2203,188 +2070,6 @@ export function AdminPortalSection({
           </div>
         )}
 
-        {/* SUB-TAB 2: STRICTLY ADMIN-ONLY MENU PRICE MANAGER */}
-        {activeSubTab === 'menu' && (
-          <div className="bg-white border border-[#E2E7E0] rounded-2xl p-6 sm:p-8 space-y-6">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-              <div>
-                <h3 className="font-display text-2xl font-bold text-[#15221B]">
-                  Điều chỉnh giá Menu Gian hàng ({products.length} món)
-                </h3>
-                <p className="text-xs text-[#4B5D52] mt-1">
-                  Chỉ Quản trị viên mới có thể thay đổi giá bán, ghi chú combo, tình trạng còn/hết
-                  hàng hoặc thêm món mới.
-                </p>
-              </div>
-              <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-                <button
-                  type="button"
-                  disabled={savingPrices}
-                  onClick={() => void handleResetMenuPrices()}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-[#4B5D52] bg-white border border-[#D4DCD2] rounded-lg hover:text-[#15221B] cursor-pointer"
-                >
-                  <RotateCcw className="w-3.5 h-3.5" />
-                  Khôi phục giá gốc
-                </button>
-                <button
-                  type="button"
-                  data-testid="save-menu-prices-btn"
-                  disabled={savingPrices}
-                  onClick={() => void handleSaveMenuPrices()}
-                  className="px-4 py-2 text-xs font-semibold text-white bg-[#0F6A4A] rounded-lg hover:bg-[#0B5339] disabled:opacity-60 cursor-pointer"
-                >
-                  {savingPrices ? 'Đang lưu...' : 'Lưu bảng giá mới'}
-                </button>
-              </div>
-            </div>
-
-            {priceNotice && (
-              <p
-                role="status"
-                className="text-xs font-medium text-[#0F6A4A] bg-[#EDF5F0] border border-[#CBE4D6] rounded-lg px-4 py-2.5"
-              >
-                {priceNotice}
-              </p>
-            )}
-
-            <div className="overflow-x-auto border border-[#E2E7E0] rounded-xl">
-              <table className="w-full text-left border-collapse text-sm">
-                <thead>
-                  <tr className="bg-[#F9FAF8] border-b border-[#E2E7E0] text-xs text-[#5E7065]">
-                    <th className="py-3 pl-4 pr-3 font-semibold">Tên món</th>
-                    <th className="py-3 px-3 font-semibold">Nhóm</th>
-                    <th className="py-3 px-3 font-semibold">Giá bán (VND)</th>
-                    <th className="py-3 px-3 font-semibold">Ghi chú Combo</th>
-                    <th className="py-3 pl-3 pr-4 font-semibold text-right">Trạng thái</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[#EDF2ED]">
-                  {products.map((product) => {
-                    const draft = priceDrafts[product.id] || {
-                      price: String(product.price),
-                      comboNote: product.comboNote || '',
-                      inStock: product.inStock,
-                    };
-                    return (
-                      <tr key={product.id} className="hover:bg-[#F9FAF8]">
-                        <td className="py-3 pl-4 pr-3 font-semibold text-[#15221B]">
-                          {product.name}
-                          <span className="block text-[11px] font-normal text-[#5E7065]">
-                            {product.unitLabel}
-                          </span>
-                        </td>
-                        <td className="py-3 px-3 text-xs text-[#4B5D52] whitespace-nowrap">
-                          {product.categoryLabel}
-                        </td>
-                        <td className="py-3 px-3">
-                          <input
-                            type="number"
-                            min={MIN_CONTRIBUTION_VND}
-                            step={500}
-                            aria-label={`Giá ${product.name}`}
-                            value={draft.price}
-                            onChange={(e) =>
-                              setPriceDrafts((prev) => ({
-                                ...prev,
-                                [product.id]: { ...draft, price: e.target.value },
-                              }))
-                            }
-                            className="w-28 px-2.5 py-1.5 text-xs font-mono bg-white border border-[#D4DCD2] rounded-md focus:outline-none focus:border-[#0F6A4A] tabular-nums"
-                          />
-                        </td>
-                        <td className="py-3 px-3">
-                          <input
-                            type="text"
-                            aria-label={`Combo ${product.name}`}
-                            value={draft.comboNote}
-                            onChange={(e) =>
-                              setPriceDrafts((prev) => ({
-                                ...prev,
-                                [product.id]: { ...draft, comboNote: e.target.value },
-                              }))
-                            }
-                            placeholder="VD: 5.000 đ / 2 gói"
-                            className="w-44 px-2.5 py-1.5 text-xs bg-white border border-[#D4DCD2] rounded-md focus:outline-none focus:border-[#0F6A4A]"
-                          />
-                        </td>
-                        <td className="py-3 pl-3 pr-4 text-right">
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setPriceDrafts((prev) => ({
-                                ...prev,
-                                [product.id]: { ...draft, inStock: !draft.inStock },
-                              }))
-                            }
-                            className={`px-3 py-1 text-xs font-semibold rounded-md cursor-pointer ${
-                              draft.inStock
-                                ? 'bg-[#EDF5F0] text-[#0F6A4A]'
-                                : 'bg-[#FEF2F2] text-[#B91C1C]'
-                            }`}
-                          >
-                            {draft.inStock ? 'Còn hàng' : 'Tạm hết'}
-                          </button>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-
-            {/* Add New Product Form */}
-            <form
-              onSubmit={(e) => void handleAddNewMenuItem(e)}
-              className="bg-[#F9FAF8] border border-[#E2E7E0] rounded-xl p-5 space-y-4"
-            >
-              <h4 className="text-sm font-bold text-[#15221B] inline-flex items-center gap-1.5">
-                <Plus className="w-4 h-4 text-[#0F6A4A]" />
-                Thêm món mới vào Menu gian hàng
-              </h4>
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
-                <input
-                  type="text"
-                  value={newItemName}
-                  onChange={(e) => setNewItemName(e.target.value)}
-                  placeholder="Tên món mới..."
-                  className="px-3 py-2 text-xs bg-white border border-[#D4DCD2] rounded-lg focus:outline-none focus:border-[#0F6A4A]"
-                />
-                <select
-                  value={newItemCategory}
-                  onChange={(e) => setNewItemCategory(e.target.value as MenuCategory)}
-                  className="px-3 py-2 text-xs bg-white border border-[#D4DCD2] rounded-lg focus:outline-none focus:border-[#0F6A4A]"
-                >
-                  <option value="food">Đồ ăn</option>
-                  <option value="drink">Đồ uống</option>
-                  <option value="gift">Quà tặng</option>
-                </select>
-                <input
-                  type="number"
-                  min={MIN_CONTRIBUTION_VND}
-                  step={500}
-                  value={newItemPrice}
-                  onChange={(e) => setNewItemPrice(e.target.value)}
-                  placeholder="Giá (VND)"
-                  className="px-3 py-2 text-xs font-mono bg-white border border-[#D4DCD2] rounded-lg focus:outline-none focus:border-[#0F6A4A]"
-                />
-                <input
-                  type="text"
-                  value={newItemUnit}
-                  onChange={(e) => setNewItemUnit(e.target.value)}
-                  placeholder="Đơn vị (VD: 1 cốc)"
-                  className="px-3 py-2 text-xs bg-white border border-[#D4DCD2] rounded-lg focus:outline-none focus:border-[#0F6A4A]"
-                />
-                <button
-                  type="submit"
-                  disabled={savingPrices}
-                  className="px-4 py-2 text-xs font-semibold text-white bg-[#0F6A4A] rounded-lg hover:bg-[#0B5339] cursor-pointer"
-                >
-                  + Thêm món
-                </button>
-              </div>
-            </form>
-          </div>
-        )}
 
         {/* SUB-TAB 3: ADMIN QR UPLOAD & OFFICIAL CERTIFICATE SIGNATURE */}
         {activeSubTab === 'qr_cert' && (
@@ -2825,7 +2510,7 @@ export function AdminPortalSection({
                   </h3>
                   <p className="text-xs text-[#4B5D52] mt-1">
                     Đã nạp sẵn toàn bộ sinh viên Khóa 17 Khoa Kinh tế. Bạn có thể tải thêm file CSV
-                    cho các khóa khác để tự động điền họ tên khi đặt hàng.
+                    cho các khóa khác để tự động điền họ tên khi ủng hộ và cấp chứng nhận.
                   </p>
                 </div>
                 <div className="flex items-center gap-2.5">

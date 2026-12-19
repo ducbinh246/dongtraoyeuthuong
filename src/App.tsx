@@ -18,21 +18,16 @@ import {
   CAMPAIGN_GOAL_VND,
   CAMPAIGN_LOCATION,
   CAMPAIGN_NAME,
-  CAMPAIGN_PRODUCTS,
   CAMPAIGN_UNIVERSITY,
   DEFAULT_PAYMENT_QR_CONFIG,
-  FEATURED_COMBO_PRODUCT,
 } from './data/campaignData';
 import type {
   AdminUserRecord,
   AppRoleMode,
   AppSectionTab,
-  CampaignProduct,
-  CartItem,
   CertificateConfig,
   ContributionRecord,
   ContributionType,
-  MenuAdminState,
   ParsedDirectBuyerRow,
   PaymentMethod,
   PaymentQrConfig,
@@ -52,7 +47,6 @@ import {
   loadLocalCertificateConfig,
   loadLocalContributions,
   loadLocalDelegatedAdmins,
-  loadLocalMenuAdminState,
   loadLocalPaymentQrConfig,
   loadLocalProofPhotos,
   loadLocalStatusOverrides,
@@ -64,7 +58,6 @@ import {
   recordDirectBoothPurchase,
   revokeAdminRole,
   saveCertificateConfig,
-  saveMenuAdminState,
   savePaymentQrConfig,
   subscribeCampaignSetting,
   subscribeDelegatedAdmins,
@@ -73,7 +66,6 @@ import {
   uploadStudentsDirectory,
 } from './services/campaignStore';
 import {
-  applyMenuAdminState,
   computeCampaignStats,
   generatePickupCode,
   isEligibleForCertificate,
@@ -86,7 +78,6 @@ import { Header } from './components/Header';
 import { HeroSection } from './components/HeroSection';
 import { StoriesSection } from './components/StoriesSection';
 import { ProofGallerySection } from './components/ProofGallerySection';
-import { StorefrontSection } from './components/StorefrontSection';
 import { LeaderboardSection } from './components/LeaderboardSection';
 import { AdminPortalSection, type AdminSubTab } from './components/AdminPortalSection';
 import { AccountAuthModal } from './components/AccountAuthModal';
@@ -121,10 +112,7 @@ function CampaignAppContent() {
     loadLocalDelegatedAdmins(),
   );
 
-  // Admin-managed menu pricing, certificate signature, and custom payment QR
-  const [menuAdminState, setMenuAdminState] = useState<MenuAdminState>(() =>
-    loadLocalMenuAdminState(),
-  );
+  // Admin-managed certificate signature and custom payment QR
   const [certificateConfig, setCertificateConfig] = useState<CertificateConfig>(() =>
     loadLocalCertificateConfig(),
   );
@@ -139,9 +127,7 @@ function CampaignAppContent() {
   const [activeTab, setActiveTab] = useState<AppSectionTab>('home');
   const [roleMode, setRoleMode] = useState<AppRoleMode>('user');
   const [adminSubTab, setAdminSubTab] = useState<AdminSubTab>('lookup');
-  const [cart, setCart] = useState<CartItem[]>([]);
   const [checkoutOpen, setCheckoutOpen] = useState(false);
-  const [checkoutMode, setCheckoutMode] = useState<ContributionType>('preorder');
   const [checkoutDirectAmount, setCheckoutDirectAmount] = useState<number>(50_000);
   const [activeCertificate, setActiveCertificate] = useState<ContributionRecord | null>(null);
   const [activeReceipt, setActiveReceipt] = useState<ContributionRecord | null>(null);
@@ -211,16 +197,6 @@ function CampaignAppContent() {
       },
     );
 
-    const unsubMenu = subscribeCampaignSetting<MenuAdminState>('menu', (remoteMenu) => {
-      if (remoteMenu && typeof remoteMenu === 'object') {
-        setMenuAdminState({
-          overrides: remoteMenu.overrides || {},
-          customProducts: Array.isArray(remoteMenu.customProducts) ? remoteMenu.customProducts : [],
-          updatedAtIso: remoteMenu.updatedAtIso,
-        });
-      }
-    });
-
     const unsubCert = subscribeCampaignSetting<CertificateConfig>('certificate', (remoteCert) => {
       if (remoteCert && typeof remoteCert === 'object') {
         setCertificateConfig({
@@ -255,7 +231,6 @@ function CampaignAppContent() {
 
     return () => {
       unsubContribs();
-      unsubMenu();
       unsubCert();
       unsubPayment();
       unsubProofs();
@@ -273,24 +248,6 @@ function CampaignAppContent() {
     });
   }, [authReady, isAuthorizedAdmin]);
 
-  const effectiveProducts = useMemo(
-    () => applyMenuAdminState(CAMPAIGN_PRODUCTS, menuAdminState),
-    [menuAdminState],
-  );
-
-  // Keep cart item prices automatically synchronized whenever an admin updates menu prices
-  const syncedCart = useMemo(() => {
-    const byId = new Map(
-      [...effectiveProducts, FEATURED_COMBO_PRODUCT].map((p) => [p.id, p]),
-    );
-    return cart
-      .map((item) => {
-        const latest = byId.get(item.product.id);
-        return latest ? { ...item, product: latest } : item;
-      })
-      .filter((item) => item.product.inStock && item.quantity > 0);
-  }, [cart, effectiveProducts]);
-
   const allContributions = useMemo(
     () => mergeContributions(firestoreContributions, localContributions, statusOverrides),
     [firestoreContributions, localContributions, statusOverrides],
@@ -306,45 +263,8 @@ function CampaignAppContent() {
     [allContributions],
   );
 
-  const totalCartCount = useMemo(
-    () => syncedCart.reduce((sum, item) => sum + item.quantity, 0),
-    [syncedCart],
-  );
-
-  const handleAddToCart = (product: CampaignProduct) => {
-    if (!product.inStock) return;
-    setCart((prev) => {
-      const existing = prev.find((item) => item.product.id === product.id);
-      if (existing) {
-        return prev.map((item) =>
-          item.product.id === product.id
-            ? { ...item, product, quantity: item.quantity + 1 }
-            : item,
-        );
-      }
-      return [...prev, { product, quantity: 1 }];
-    });
-  };
-
-  const handleUpdateCartQuantity = (productId: string, delta: number) => {
-    setCart((prev) =>
-      prev
-        .map((item) =>
-          item.product.id === productId
-            ? { ...item, quantity: item.quantity + delta }
-            : item,
-        )
-        .filter((item) => item.quantity > 0),
-    );
-  };
-
-  const handleOpenCartFromHeader = () => {
-    setCheckoutMode('preorder');
-    setCheckoutOpen(true);
-  };
-
   const handleOpenDonateFromHeader = () => {
-    setCheckoutMode('donation');
+    setCheckoutDirectAmount(50_000);
     setCheckoutOpen(true);
   };
 
@@ -404,10 +324,6 @@ function CampaignAppContent() {
 
     if (!syncedToCloud) {
       setLocalContributions((prev) => [savedRecord, ...prev.filter((i) => i.id !== savedRecord.id)]);
-    }
-
-    if (payload.type === 'preorder') {
-      setCart([]);
     }
 
     setCheckoutOpen(false);
@@ -515,11 +431,6 @@ function CampaignAppContent() {
     return result;
   };
 
-  const handleSaveMenuAdminState = async (nextState: MenuAdminState) => {
-    if (!isAuthorizedAdmin) return { syncedToCloud: false };
-    setMenuAdminState(nextState);
-    return saveMenuAdminState(nextState, adminRoster);
-  };
 
   const handleSaveCertificateConfig = async (nextConfig: CertificateConfig) => {
     if (!isAuthorizedAdmin) return { syncedToCloud: false };
@@ -705,8 +616,6 @@ function CampaignAppContent() {
         <Header
           activeTab={activeTab}
           onSelectTab={handleSelectTab}
-          cartCount={totalCartCount}
-          onOpenCart={handleOpenCartFromHeader}
           onOpenDonate={handleOpenDonateFromHeader}
           currentUserEmail={currentUser?.email}
           currentUserName={currentUser?.displayName}
@@ -732,9 +641,8 @@ function CampaignAppContent() {
                 <HeroSection
                   stats={stats}
                   latestContribution={allContributions[0] || null}
-                  onStartPreorder={() => handleSelectTab('storefront')}
                   onStartDirectDonation={() => {
-                    setCheckoutMode('donation');
+                    setCheckoutDirectAmount(50_000);
                     setCheckoutOpen(true);
                   }}
                   onOpenCertificateLookup={handleOpenCertificateLookup}
@@ -744,35 +652,6 @@ function CampaignAppContent() {
                   proofs={allProofPhotos}
                   isAdminMode={isAdminMode}
                   onOpenAdminProofUpload={() => handleJumpToAdminSection('proofs')}
-                />
-              </motion.div>
-            )}
-
-            {activeTab === 'storefront' && (
-              <motion.div
-                key="tab-storefront"
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                exit={{ opacity: 0 }}
-                transition={{ duration: 0.2 }}
-              >
-                <StorefrontSection
-                  products={effectiveProducts}
-                  featuredCombo={FEATURED_COMBO_PRODUCT}
-                  cart={syncedCart}
-                  isAdminMode={isAdminMode}
-                  onAddToCart={handleAddToCart}
-                  onUpdateQuantity={handleUpdateCartQuantity}
-                  onOpenCheckoutPreorder={() => {
-                    setCheckoutMode('preorder');
-                    setCheckoutOpen(true);
-                  }}
-                  onOpenDirectDonationWithAmount={(amt) => {
-                    setCheckoutDirectAmount(amt);
-                    setCheckoutMode('donation');
-                    setCheckoutOpen(true);
-                  }}
-                  onOpenAdminPriceManager={() => handleJumpToAdminSection('menu')}
                 />
               </motion.div>
             )}
@@ -790,10 +669,9 @@ function CampaignAppContent() {
                   students={students}
                   onViewCertificate={handleOpenCertificateGuarded}
                   onStartContribute={() => {
-                    setCheckoutMode('donation');
+                    setCheckoutDirectAmount(50_000);
                     setCheckoutOpen(true);
                   }}
-                  onGoToStorefront={() => handleSelectTab('storefront')}
                 />
               </motion.div>
             )}
@@ -811,8 +689,6 @@ function CampaignAppContent() {
                   onSubTabChange={setAdminSubTab}
                   students={students}
                   contributions={allContributions}
-                  products={effectiveProducts}
-                  menuAdminState={menuAdminState}
                   certificateConfig={certificateConfig}
                   paymentQrConfig={paymentQrConfig}
                   adminRoster={adminRoster}
@@ -839,7 +715,6 @@ function CampaignAppContent() {
                   onUploadStudents={handleUploadStudents}
                   onMarkPickedUp={handleMarkPickedUp}
                   onViewCertificate={handleOpenCertificateGuarded}
-                  onSaveMenuAdminState={handleSaveMenuAdminState}
                   onSaveCertificateConfig={handleSaveCertificateConfig}
                   onSavePaymentQrConfig={handleSavePaymentQrConfig}
                   onGrantAdmin={handleGrantAdmin}
@@ -889,13 +764,6 @@ function CampaignAppContent() {
               </button>
               <button
                 type="button"
-                onClick={() => handleSelectTab('storefront')}
-                className="hover:text-[#0F6A4A] transition-colors cursor-pointer"
-              >
-                Gian hàng
-              </button>
-              <button
-                type="button"
                 onClick={() => handleSelectTab('leaderboard')}
                 className="hover:text-[#0F6A4A] transition-colors cursor-pointer"
               >
@@ -928,13 +796,10 @@ function CampaignAppContent() {
 
         <CheckoutDrawer
           isOpen={checkoutOpen}
-          initialMode={checkoutMode}
           initialDirectAmount={checkoutDirectAmount}
-          cart={syncedCart}
           students={students}
           paymentQrConfig={paymentQrConfig}
           onClose={() => setCheckoutOpen(false)}
-          onUpdateCartQuantity={handleUpdateCartQuantity}
           onSubmitContribution={handleSubmitContribution}
         />
 

@@ -25,7 +25,6 @@ import type {
   AdminUserRecord,
   CertificateConfig,
   ContributionRecord,
-  MenuAdminState,
   ParsedDirectBuyerRow,
   PaymentQrConfig,
   PickupStatus,
@@ -46,16 +45,10 @@ import {
 const LOCAL_CONTRIBUTIONS_KEY = 'dtyt_local_contributions_v3';
 const LOCAL_STUDENTS_KEY = 'dtyt_local_students_v3';
 const LOCAL_STATUS_OVERRIDES_KEY = 'dtyt_local_pickup_overrides_v3';
-const LOCAL_MENU_ADMIN_KEY = 'dtyt_local_menu_admin_v2';
 const LOCAL_CERTIFICATE_CONFIG_KEY = 'dtyt_local_certificate_config_v2';
 const LOCAL_PAYMENT_QR_KEY = 'dtyt_local_payment_qr_v1';
 const LOCAL_DELEGATED_ADMINS_KEY = 'dtyt_local_delegated_admins_v1';
 const LOCAL_PROOFS_KEY = 'dtyt_local_proofs_v1';
-
-const DEFAULT_MENU_ADMIN_STATE: MenuAdminState = {
-  overrides: {},
-  customProducts: [],
-};
 
 export function isCurrentUserAdmin(delegatedAdmins: AdminUserRecord[] = []): boolean {
   const user = auth.currentUser;
@@ -126,29 +119,6 @@ export function saveLocalStudents(records: StudentRecord[]): StudentRecord[] {
   return merged;
 }
 
-export function loadLocalMenuAdminState(): MenuAdminState {
-  try {
-    const raw = window.localStorage.getItem(LOCAL_MENU_ADMIN_KEY);
-    if (!raw) return DEFAULT_MENU_ADMIN_STATE;
-    const parsed = JSON.parse(raw);
-    if (!parsed || typeof parsed !== 'object') return DEFAULT_MENU_ADMIN_STATE;
-    return {
-      overrides: parsed.overrides && typeof parsed.overrides === 'object' ? parsed.overrides : {},
-      customProducts: Array.isArray(parsed.customProducts) ? parsed.customProducts : [],
-      updatedAtIso: typeof parsed.updatedAtIso === 'string' ? parsed.updatedAtIso : undefined,
-    };
-  } catch {
-    return DEFAULT_MENU_ADMIN_STATE;
-  }
-}
-
-export function saveLocalMenuAdminState(state: MenuAdminState): void {
-  try {
-    window.localStorage.setItem(LOCAL_MENU_ADMIN_KEY, JSON.stringify(state));
-  } catch {
-    // Ignore storage quota errors
-  }
-}
 
 export function loadLocalCertificateConfig(): CertificateConfig {
   try {
@@ -369,7 +339,7 @@ export function subscribePublicContributions(
 }
 
 export function subscribeCampaignSetting<T>(
-  settingId: 'menu' | 'certificate' | 'payment',
+  settingId: 'certificate' | 'payment',
   onData: (payload: T) => void,
 ): () => void {
   const docRef = doc(db, 'settings', settingId);
@@ -502,36 +472,6 @@ export async function revokeAdminRole(
   return { syncedToCloud: false };
 }
 
-export async function saveMenuAdminState(
-  nextState: MenuAdminState,
-  delegatedAdmins: AdminUserRecord[] = [],
-): Promise<{ syncedToCloud: boolean }> {
-  const withTimestamp: MenuAdminState = {
-    ...nextState,
-    updatedAtIso: new Date().toISOString(),
-  };
-  saveLocalMenuAdminState(withTimestamp);
-
-  const user = auth.currentUser;
-  if (user && isCurrentUserAdmin(delegatedAdmins)) {
-    const serialized = JSON.stringify(withTimestamp);
-    if (serialized.length <= 440_000) {
-      const path = 'settings/menu';
-      try {
-        await setDoc(doc(db, 'settings', 'menu'), {
-          kind: 'menu',
-          payloadJson: serialized,
-          updatedBy: user.uid,
-          updatedAt: serverTimestamp(),
-        });
-        return { syncedToCloud: true };
-      } catch (error) {
-        handleFirestoreError(error, OperationType.WRITE, path);
-      }
-    }
-  }
-  return { syncedToCloud: false };
-}
 
 export async function saveCertificateConfig(
   nextConfig: CertificateConfig,

@@ -1,13 +1,11 @@
 import { motion } from 'motion/react';
-import { ShieldCheck, ShoppingBag, User as UserIcon } from 'lucide-react';
+import { ShieldCheck, User as UserIcon } from 'lucide-react';
 import { CAMPAIGN_ASSETS } from '../data/campaignData';
 import type { AppRoleMode, AppSectionTab } from '../types/campaign';
 
 interface HeaderProps {
   activeTab: AppSectionTab;
   onSelectTab: (tab: AppSectionTab) => void;
-  cartCount: number;
-  onOpenCart: () => void;
   onOpenDonate: () => void;
   currentUserEmail?: string | null;
   currentUserName?: string | null;
@@ -19,7 +17,6 @@ interface HeaderProps {
 
 const NAV_TABS: { id: AppSectionTab; label: string; adminOnly?: boolean }[] = [
   { id: 'home', label: 'Trang chủ' },
-  { id: 'storefront', label: 'Gian hàng' },
   { id: 'leaderboard', label: 'Vinh danh' },
   { id: 'admin', label: 'Quản trị' },
 ];
@@ -27,8 +24,6 @@ const NAV_TABS: { id: AppSectionTab; label: string; adminOnly?: boolean }[] = [
 export function Header({
   activeTab,
   onSelectTab,
-  cartCount,
-  onOpenCart,
   onOpenDonate,
   currentUserEmail,
   currentUserName,
@@ -109,7 +104,7 @@ export function Header({
           })}
         </nav>
 
-        {/* Zone 3: Account + Dedicated Cart Button (with live count) + Primary Donate Action */}
+        {/* Zone 3: Account + Primary Donate Action */}
         <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
           <button
             type="button"
@@ -134,37 +129,6 @@ export function Header({
 
           <motion.button
             type="button"
-            data-testid="header-cart-btn"
-            aria-label={`Mở giỏ hàng (${cartCount} món)`}
-            whileHover={{ scale: 1.02 }}
-            whileTap={{ scale: 0.96 }}
-            onClick={onOpenCart}
-            className={`inline-flex items-center gap-1.5 px-2.5 sm:px-3.5 py-2 text-xs sm:text-sm font-semibold rounded-lg border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-              cartCount > 0
-                ? 'bg-[#EDF5F0] text-[#0F6A4A] border-[#A7D3BC] hover:bg-[#DFEFE6]'
-                : 'bg-white text-[#15221B] border-[#D4DCD2] hover:bg-[#F5F8F5]'
-            }`}
-          >
-            <ShoppingBag className="w-4 h-4 text-[#0F6A4A] shrink-0" />
-            <span className="hidden sm:inline">Giỏ hàng</span>
-            <motion.span
-              key={cartCount}
-              data-testid="header-cart-count"
-              initial={{ scale: 1.3 }}
-              animate={{ scale: 1 }}
-              transition={{ type: 'spring', stiffness: 500, damping: 20 }}
-              className={`inline-flex items-center justify-center min-w-5 h-5 px-1 text-[11px] font-mono font-bold rounded-md tabular-nums ${
-                cartCount > 0
-                  ? 'bg-[#FACC15] text-[#15221B]'
-                  : 'bg-[#E8ECE7] text-[#4B5D52]'
-              }`}
-            >
-              {cartCount}
-            </motion.span>
-          </motion.button>
-
-          <motion.button
-            type="button"
             data-testid="header-donate-btn"
             whileHover={{ scale: 1.02 }}
             whileTap={{ scale: 0.96 }}
@@ -184,7 +148,7 @@ export function Header({
               <ShieldCheck className="w-3.5 h-3.5 text-[#FACC15] shrink-0" />
               <span className="truncate">
                 {roleMode === 'admin'
-                  ? 'Đang ở chế độ Quản trị viên (Toàn quyền tra cứu đơn, sửa giá, phân quyền)'
+                  ? 'Đang ở chế độ Quản trị viên (Toàn quyền tra cứu, quản lý minh chứng, phân quyền)'
                   : 'Đang xem ở chế độ Người dùng (ẩn công cụ quản trị)'}
               </span>
             </span>

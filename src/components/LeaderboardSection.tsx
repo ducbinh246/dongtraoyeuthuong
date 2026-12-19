@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { motion } from 'motion/react';
-import { Award, CheckCircle2, HeartHandshake, Search, ShoppingBag, Sparkles } from 'lucide-react';
+import { Award, CheckCircle2, HeartHandshake, Search, Sparkles } from 'lucide-react';
 import { CAMPAIGN_ASSETS, CAMPAIGN_FACULTY, CAMPAIGN_LOCATION, CAMPAIGN_NAME } from '../data/campaignData';
 import type { ContributionRecord, StudentRecord } from '../types/campaign';
 import {
@@ -17,27 +17,22 @@ interface LeaderboardSectionProps {
   students: StudentRecord[];
   onViewCertificate: (contribution: ContributionRecord) => void;
   onStartContribute?: () => void;
-  onGoToStorefront?: () => void;
 }
-
-type FilterMode = 'all' | 'preorder' | 'donation';
 
 export function LeaderboardSection({
   contributions,
   students,
   onViewCertificate,
   onStartContribute,
-  onGoToStorefront,
 }: LeaderboardSectionProps) {
-  const [filter, setFilter] = useState<FilterMode>('all');
   const [msvInput, setMsvInput] = useState('');
   const [submittedMsv, setSubmittedMsv] = useState('');
   const [cloudStudent, setCloudStudent] = useState<StudentRecord | null>(null);
   const [lookupLoading, setLookupLoading] = useState(false);
 
   const leaderboard = useMemo(
-    () => buildLeaderboard(contributions, filter),
-    [contributions, filter],
+    () => buildLeaderboard(contributions, 'all'),
+    [contributions],
   );
 
   const certLookup = useMemo(() => {
@@ -96,37 +91,8 @@ export function LeaderboardSection({
             </h2>
             <p className="text-sm sm:text-base text-white/88 leading-relaxed">
               Trân trọng cảm ơn các thầy cô, sinh viên {CAMPAIGN_FACULTY} và những tấm lòng vàng.
-              Các đơn từ <strong className="text-[#FACC15]">{formatVnd(CERTIFICATE_THRESHOLD_VND)} trở lên</strong> có thể mở lại Giấy Chứng Nhận ngay tại đây.
+              Các khoản đóng góp từ <strong className="text-[#FACC15]">{formatVnd(CERTIFICATE_THRESHOLD_VND)} trở lên</strong> có thể mở lại Giấy Chứng Nhận ngay tại đây.
             </p>
-          </div>
-
-          <div
-            role="tablist"
-            aria-label="Lọc bảng vinh danh"
-            className="flex items-center gap-1 p-1 bg-white/14 backdrop-blur-md border border-white/20 rounded-xl self-start md:self-auto"
-          >
-            {(
-              [
-                { id: 'all', label: 'Tất cả' },
-                { id: 'preorder', label: 'Đặt món gian hàng' },
-                { id: 'donation', label: 'Ủng hộ trực tiếp' },
-              ] as const
-            ).map((tab) => (
-              <button
-                key={tab.id}
-                type="button"
-                role="tab"
-                aria-selected={filter === tab.id}
-                onClick={() => setFilter(tab.id)}
-                className={`px-3.5 py-2 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                  filter === tab.id
-                    ? 'bg-white text-[#15221B] shadow-xs'
-                    : 'text-white/85 hover:text-white'
-                }`}
-              >
-                {tab.label}
-              </button>
-            ))}
           </div>
         </div>
       </div>
@@ -143,7 +109,7 @@ export function LeaderboardSection({
             <div className="max-w-2xl space-y-1.5">
               <div className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#0F6A4A]">
                 <Award className="w-4 h-4 text-[#D97706]" />
-                <span>Dành cho khách mua trực tiếp tại quầy & đặt online</span>
+                <span>Dành cho người ủng hộ trực tiếp &amp; trực tuyến</span>
               </div>
               <h3
                 id="student-cert-lookup-heading"
@@ -152,9 +118,9 @@ export function LeaderboardSection({
                 Tra cứu Mã số sinh viên (MSV) để nhận Giấy Chứng Nhận
               </h3>
               <p className="text-xs sm:text-sm text-[#4B5D52] leading-relaxed">
-                Bạn đã mua trực tiếp tại gian hàng {CAMPAIGN_LOCATION} hoặc ủng hộ nhiều lần? Chỉ cần
+                Bạn đã đóng góp trực tiếp tại {CAMPAIGN_LOCATION} hoặc ủng hộ nhiều lần? Chỉ cần
                 nhập đúng <strong>MSV</strong>, hệ thống sẽ tự động{' '}
-                <strong>cộng dồn toàn bộ các lượt mua/ủng hộ</strong> và mở khóa Giấy Chứng Nhận bản
+                <strong>cộng dồn toàn bộ các lượt đóng góp</strong> và mở khóa Giấy Chứng Nhận bản
                 ngang ngay khi tổng đạt từ <strong>{formatVnd(CERTIFICATE_THRESHOLD_VND)} trở lên</strong>.
               </p>
             </div>
@@ -188,7 +154,7 @@ export function LeaderboardSection({
                 </button>
               </div>
               <p className="text-[11px] text-[#5E7065]">
-                Hỗ trợ tự động nhận diện danh sách 314+ sinh viên K17 Khoa Kinh tế & mọi MSV đã ghi nhận tại gian hàng.
+                Hỗ trợ tự động nhận diện danh sách 314+ sinh viên K17 Khoa Kinh tế &amp; mọi MSV đã ghi nhận.
               </p>
             </form>
           </div>
@@ -276,23 +242,13 @@ export function LeaderboardSection({
                       </p>
                       <p className="text-xs sm:text-sm text-[#92400E] mt-1">
                         Tổng hiện tại:{' '}
-                        <strong className="font-mono">{formatVnd(certLookup.totalAmount)}</strong> — Mua
-                        thêm hoặc ủng hộ thêm{' '}
+                        <strong className="font-mono">{formatVnd(certLookup.totalAmount)}</strong> — Ủng hộ
+                        thêm{' '}
                         <strong className="font-mono">{formatVnd(certLookup.remainingAmount)}</strong>{' '}
                         nữa để nhận Giấy Chứng Nhận Nhà Hảo Tâm.
                       </p>
                     </div>
                     <div className="flex flex-wrap items-center gap-2 shrink-0">
-                      {onGoToStorefront && (
-                        <button
-                          type="button"
-                          onClick={onGoToStorefront}
-                          className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-[#15221B] bg-white border border-[#E5C97B] rounded-lg hover:bg-[#FEF3C7] transition-colors cursor-pointer"
-                        >
-                          <ShoppingBag className="w-3.5 h-3.5 text-[#0F6A4A]" />
-                          Mua thêm tại Gian hàng
-                        </button>
-                      )}
                       {onStartContribute && (
                         <button
                           type="button"
@@ -344,19 +300,19 @@ export function LeaderboardSection({
                       </p>
                     )}
                     <p className="text-xs text-[#4B5D52] leading-relaxed">
-                      Hiện chưa có lượt mua/ủng hộ nào được ghi nhận cho mã sinh viên này. Nếu bạn vừa
-                      mua trực tiếp tại gian hàng Sảnh Tòa C, vui lòng đợi Ban Tổ Chức cập nhật đơn lên
-                      hệ thống (hoặc gửi MSV cho tình nguyện viên tại quầy để cộng điểm nhận Chứng Nhận).
+                      Hiện chưa có lượt đóng góp nào được ghi nhận cho mã sinh viên này. Nếu bạn vừa
+                      ủng hộ trực tiếp tại {CAMPAIGN_LOCATION}, vui lòng đợi Ban Tổ Chức cập nhật lên
+                      hệ thống (hoặc gửi MSV cho tình nguyện viên tại quầy để cộng dồn nhận Chứng Nhận).
                     </p>
                   </div>
                   <div className="flex flex-wrap items-center gap-2 shrink-0">
-                    {onGoToStorefront && (
+                    {onStartContribute && (
                       <button
                         type="button"
-                        onClick={onGoToStorefront}
+                        onClick={onStartContribute}
                         className="px-4 py-2 text-xs font-semibold text-white bg-[#0F6A4A] rounded-lg hover:bg-[#0B5339] transition-colors whitespace-nowrap cursor-pointer"
                       >
-                        Đặt món Gian hàng
+                        Ủng hộ ngay (VietQR)
                       </button>
                     )}
                   </div>
@@ -382,8 +338,8 @@ export function LeaderboardSection({
                 Bảng vinh danh đang chờ dữ liệu cập nhật
               </h3>
               <p className="text-sm text-[#4B5D52] leading-relaxed">
-                Danh sách nhà hảo tâm sẽ tự động hiển thị ngay khi có lượt đặt món gian hàng hoặc
-                ủng hộ trực tuyến đầu tiên được ghi nhận.
+                Danh sách nhà hảo tâm sẽ tự động hiển thị ngay khi có lượt ủng hộ trực tuyến hoặc
+                đóng góp trực tiếp đầu tiên được ghi nhận.
               </p>
             </div>
             {onStartContribute && (
@@ -413,7 +369,7 @@ export function LeaderboardSection({
                     amount: entry.totalAmount,
                     itemsSummary:
                       entry.contributionCount > 1
-                        ? `Tổng hợp ${entry.contributionCount} lượt đóng góp / mua hàng tại gian hàng`
+                        ? `Tổng hợp ${entry.contributionCount} lượt ủng hộ & đóng góp`
                         : entry.latestContribution.itemsSummary,
                   };
                   return (
@@ -476,7 +432,7 @@ export function LeaderboardSection({
                           </button>
                         ) : (
                           <span className="text-[11px] text-[#7A8A80]">
-                            Đơn dưới 50.000 đ
+                            Dưới 50.000 đ
                           </span>
                         )}
                       </div>
@@ -519,7 +475,7 @@ export function LeaderboardSection({
                             amount: entry.totalAmount,
                             itemsSummary:
                               entry.contributionCount > 1
-                                ? `Tổng hợp ${entry.contributionCount} lượt đóng góp / mua hàng tại gian hàng`
+                                ? `Tổng hợp ${entry.contributionCount} lượt ủng hộ & đóng góp`
                                 : entry.latestContribution.itemsSummary,
                           };
                           return (
@@ -602,7 +558,7 @@ export function LeaderboardSection({
                             </button>
                           ) : (
                             <span className="block text-[11px] text-[#7A8A80] mt-0.5">
-                              Đơn &lt; 50k
+                              &lt; 50k
                             </span>
                           )}
                         </div>

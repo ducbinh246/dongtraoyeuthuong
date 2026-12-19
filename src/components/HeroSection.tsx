@@ -17,7 +17,6 @@ import { CERTIFICATE_THRESHOLD_VND, formatVnd } from '../utils/campaignLogic';
 interface HeroSectionProps {
   stats: CampaignStats;
   latestContribution: ContributionRecord | null;
-  onStartPreorder: () => void;
   onStartDirectDonation: () => void;
   onOpenCertificateLookup?: () => void;
 }
@@ -25,7 +24,6 @@ interface HeroSectionProps {
 export function HeroSection({
   stats,
   latestContribution,
-  onStartPreorder,
   onStartDirectDonation,
   onOpenCertificateLookup,
 }: HeroSectionProps) {
@@ -106,15 +104,15 @@ export function HeroSection({
               transition={{ duration: 0.35, delay: 0.08 }}
               className="text-base sm:text-lg text-white/92 leading-relaxed max-w-2xl lg:max-w-3xl [text-wrap:pretty] mb-7"
             >
-              Đặt trước đồ ăn vặt, trà tắc, trà thái xanh hoặc{' '}
-              <span className="whitespace-nowrap">ủng hộ</span> trực tiếp tại{' '}
-              <span className="whitespace-nowrap">gian hàng</span>{' '}
+              Chung tay{' '}
+              <span className="whitespace-nowrap">ủng hộ</span> trực tuyến qua VietQR hoặc đóng góp
+              trực tiếp tại{' '}
               <strong className="font-semibold text-[#FEF3C7] sm:whitespace-nowrap">
                 Sảnh tầng 1, Tòa C, <span className="whitespace-nowrap">Học viện</span> Chính sách và Phát triển
               </strong>
               .{' '}
               <span className="inline sm:block mt-0.5">
-                <span className="whitespace-nowrap">100% lợi nhuận</span> mang áo ấm và bữa cơm nóng lên{' '}
+                <span className="whitespace-nowrap">100% nguồn quỹ</span> mang áo ấm và bữa cơm nóng lên{' '}
                 <span className="whitespace-nowrap">bản xa.</span>
               </span>
             </motion.p>
@@ -129,22 +127,25 @@ export function HeroSection({
                 type="button"
                 whileHover={{ scale: 1.02, y: -1 }}
                 whileTap={{ scale: 0.97 }}
-                onClick={onStartPreorder}
+                onClick={onStartDirectDonation}
                 className="inline-flex items-center gap-2 px-6 py-3.5 text-sm sm:text-base font-bold text-[#0F241A] bg-[#FACC15] rounded-xl hover:bg-[#FDE047] shadow-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
               >
-                Khám phá Gian hàng gây quỹ
+                Ủng hộ trực tiếp (VietQR)
                 <ArrowRight className="w-4 h-4" />
               </motion.button>
 
-              <motion.button
-                type="button"
-                whileHover={{ scale: 1.02, y: -1 }}
-                whileTap={{ scale: 0.97 }}
-                onClick={onStartDirectDonation}
-                className="inline-flex items-center gap-2 px-5 py-3.5 text-sm sm:text-base font-semibold text-white bg-white/18 backdrop-blur-md border border-white/35 rounded-xl hover:bg-white/28 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-              >
-                Ủng hộ trực tiếp (VietQR)
-              </motion.button>
+              {onOpenCertificateLookup && (
+                <motion.button
+                  type="button"
+                  data-testid="hero-lookup-cert-btn"
+                  whileHover={{ scale: 1.02, y: -1 }}
+                  whileTap={{ scale: 0.97 }}
+                  onClick={onOpenCertificateLookup}
+                  className="inline-flex items-center gap-2 px-5 py-3.5 text-sm sm:text-base font-semibold text-white bg-white/18 backdrop-blur-md border border-white/35 rounded-xl hover:bg-white/28 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  Tra MSV nhận chứng nhận
+                </motion.button>
+              )}
             </motion.div>
 
             <motion.div
@@ -156,24 +157,13 @@ export function HeroSection({
               <span className="inline-flex items-center gap-2">
                 <Award className="w-4 h-4 text-[#FACC15] shrink-0" />
                 <span>
-                  Đơn hàng hoặc khoản ủng hộ{' '}
+                  Mọi khoản ủng hộ{' '}
                   <strong className="text-white">
                     từ {formatVnd(CERTIFICATE_THRESHOLD_VND)} trở lên
                   </strong>{' '}
                   nhận ngay Giấy Chứng Nhận Nhà Hảo Tâm bản ngang.
                 </span>
               </span>
-              {onOpenCertificateLookup && (
-                <button
-                  type="button"
-                  data-testid="hero-lookup-cert-btn"
-                  onClick={onOpenCertificateLookup}
-                  className="inline-flex items-center gap-1 font-bold text-[#FACC15] hover:text-[#FEF08A] underline underline-offset-4 transition-colors whitespace-nowrap cursor-pointer"
-                >
-                  Đã mua trực tiếp? Tra MSV nhận chứng nhận
-                  <ArrowRight className="w-3.5 h-3.5" />
-                </button>
-              )}
             </motion.div>
           </div>
         </div>

@@ -4,7 +4,6 @@ import { Check, Copy, Heart, Info, X } from 'lucide-react';
 import {
   CAMPAIGN_ASSETS,
   CAMPAIGN_FACULTY,
-  CAMPAIGN_LOCATION,
   CAMPAIGN_NAME,
 } from '../data/campaignData';
 import type { ContributionRecord } from '../types/campaign';
@@ -110,7 +109,7 @@ export function OrderReceiptModal({ contribution, onClose }: OrderReceiptModalPr
               <div className="bg-[#EDF5F0] border border-[#CBE4D6] rounded-xl p-4 flex items-center justify-between gap-3">
                 <div>
                   <p className="text-[11px] font-semibold uppercase tracking-wide text-[#0F6A4A]">
-                    Mã đối chiếu đơn hàng
+                    Mã đối chiếu đóng góp
                   </p>
                   <p
                     data-testid="receipt-pickup-code"
@@ -129,7 +128,7 @@ export function OrderReceiptModal({ contribution, onClose }: OrderReceiptModalPr
                 </button>
               </div>
 
-              {/* Order Summary */}
+              {/* Contribution Summary */}
               <div className="space-y-2 text-sm">
                 <div className="flex items-center justify-between gap-3">
                   <span className="text-[#4B5D52]">Nội dung</span>
@@ -143,14 +142,6 @@ export function OrderReceiptModal({ contribution, onClose }: OrderReceiptModalPr
                     {formatVnd(contribution.amount)}
                   </span>
                 </div>
-                {contribution.type === 'preorder' && (
-                  <div className="flex items-center justify-between gap-3">
-                    <span className="text-[#4B5D52]">Địa điểm nhận đồ</span>
-                    <span className="text-xs font-medium text-[#15221B] text-right">
-                      {CAMPAIGN_LOCATION}
-                    </span>
-                  </div>
-                )}
               </div>
 
               {/* Clear explanation why certificate is not issued for < 50,000 VND */}
@@ -158,9 +149,9 @@ export function OrderReceiptModal({ contribution, onClose }: OrderReceiptModalPr
                 <Info className="w-4 h-4 text-[#D97706] shrink-0 mt-0.5" />
                 <p className="leading-relaxed">
                   Trân trọng cảm ơn tấm lòng của bạn! Theo quy định chiến dịch,{' '}
-                  <strong>Giấy Chứng Nhận Nhà Hảo Tâm</strong> được cấp tự động cho các đơn hàng
-                  hoặc khoản ủng hộ <strong>từ {formatVnd(CERTIFICATE_THRESHOLD_VND)} trở lên</strong>.
-                  Vui lòng lưu lại mã đối chiếu <span className="font-mono font-bold">{contribution.pickupCode}</span> để Ban Tổ Chức kiểm tra khi nhận đồ.
+                  <strong>Giấy Chứng Nhận Nhà Hảo Tâm</strong> được cấp tự động cho khoản ủng hộ
+                  hoặc tổng cộng dồn theo MSV <strong>từ {formatVnd(CERTIFICATE_THRESHOLD_VND)} trở lên</strong>.
+                  Vui lòng lưu lại mã đối chiếu <span className="font-mono font-bold">{contribution.pickupCode}</span> để Ban Tổ Chức kiểm tra khi cần.
                 </p>
               </div>
 

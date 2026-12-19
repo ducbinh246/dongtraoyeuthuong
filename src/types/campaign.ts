@@ -4,59 +4,7 @@ export type ContributionType = 'preorder' | 'donation';
 
 export type PickupStatus = 'paid_waiting_pickup' | 'picked_up' | 'direct_donation';
 
-export type MenuCategory = 'food' | 'drink' | 'gift';
-
 export type AppRoleMode = 'user' | 'admin';
-
-export interface CampaignProduct {
-  id: string;
-  name: string;
-  category: MenuCategory;
-  categoryLabel: string;
-  price: number;
-  unitLabel: string;
-  pairComboPrice?: number;
-  comboNote?: string;
-  mealsEquivalent?: number;
-  shortDescription: string;
-  specs: string;
-  imageUrl: string;
-  imageAlt: string;
-  inStock: boolean;
-  tag?: string;
-  isCustom?: boolean;
-  isCombo?: boolean;
-}
-
-export interface CartItemPricing {
-  unitPrice: number;
-  quantity: number;
-  regularTotal: number;
-  effectiveTotal: number;
-  savings: number;
-  pairComboCount: number;
-  remainderCount: number;
-  pairComboPrice: number | null;
-}
-
-export interface CartPricingSummary {
-  subtotal: number;
-  regularSubtotal: number;
-  totalSavings: number;
-  itemCount: number;
-}
-
-export interface MenuPriceOverride {
-  price: number;
-  inStock: boolean;
-  comboNote?: string;
-}
-
-export interface MenuAdminState {
-  overrides: Record<string, MenuPriceOverride>;
-  customProducts: CampaignProduct[];
-  updatedAtIso?: string;
-}
 
 export interface CertificateConfig {
   signatureDataUrl: string;
@@ -105,10 +53,6 @@ export interface AdminUserRecord {
   source?: 'firestore' | 'local' | 'bootstrap';
 }
 
-export interface CartItem {
-  product: CampaignProduct;
-  quantity: number;
-}
 
 export interface ContributionRecord {
   id: string;
@@ -181,7 +125,7 @@ export interface ThematicHighlandScene {
   imageAlt: string;
 }
 
-export type AppSectionTab = 'home' | 'storefront' | 'leaderboard' | 'admin';
+export type AppSectionTab = 'home' | 'leaderboard' | 'admin';
 
 export interface CampaignSong {
   id: string;

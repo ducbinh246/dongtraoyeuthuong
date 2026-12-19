@@ -1,10 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  applyMenuAdminState,
   buildLeaderboard,
-  calculateCartItemPricing,
-  calculateCartTotals,
   calculateMealsFromAmount,
   canRevokeAdminEmail,
   CERTIFICATE_THRESHOLD_VND,
@@ -34,10 +31,7 @@ import {
 } from './campaignLogic';
 import {
   BOOTSTRAPPED_ADMIN_EMAIL,
-  CAMPAIGN_ASSETS,
   CAMPAIGN_PLAYLIST,
-  CAMPAIGN_PRODUCTS,
-  FEATURED_COMBO_PRODUCT,
   SEED_CONTRIBUTIONS,
   SEED_STUDENTS,
 } from '../data/campaignData';
@@ -109,56 +103,6 @@ test('isEligibleForCertificate grants certificates for orders >= 50,000 VND and 
   assert.equal(getAmountRemainingForCertificate(66_000), 0);
 });
 
-test('Automatic 2-pack combo pricing calculates exact totals and savings for 3k->5k and 2k->3k items', () => {
-  const cayCay = CAMPAIGN_PRODUCTS.find((p) => p.id === 'cay-cay');
-  const suonDe = CAMPAIGN_PRODUCTS.find((p) => p.id === 'suon-de-hang-dai');
-  const traThai = CAMPAIGN_PRODUCTS.find((p) => p.id === 'tra-thai-xanh');
-  assert.ok(cayCay && suonDe && traThai);
-
-  // 3,000 đ item with 5,000 đ / 2 packs
-  assert.equal(calculateCartItemPricing(cayCay, 1).effectiveTotal, 3_000);
-  assert.equal(calculateCartItemPricing(cayCay, 1).savings, 0);
-  assert.equal(calculateCartItemPricing(cayCay, 2).effectiveTotal, 5_000);
-  assert.equal(calculateCartItemPricing(cayCay, 2).savings, 1_000);
-  assert.equal(calculateCartItemPricing(cayCay, 3).effectiveTotal, 8_000); // 1 combo (5k) + 1 single (3k)
-  assert.equal(calculateCartItemPricing(cayCay, 3).pairComboCount, 1);
-  assert.equal(calculateCartItemPricing(cayCay, 3).remainderCount, 1);
-  assert.equal(calculateCartItemPricing(cayCay, 4).effectiveTotal, 10_000); // 2 combos (10k)
-
-  // 2,000 đ item with 3,000 đ / 2 packs
-  assert.equal(calculateCartItemPricing(suonDe, 1).effectiveTotal, 2_000);
-  assert.equal(calculateCartItemPricing(suonDe, 2).effectiveTotal, 3_000);
-  assert.equal(calculateCartItemPricing(suonDe, 3).effectiveTotal, 5_000); // 1 combo (3k) + 1 single (2k)
-  assert.equal(calculateCartItemPricing(suonDe, 4).effectiveTotal, 6_000);
-
-  // Non-combo item stays exact unitPrice * qty
-  assert.equal(calculateCartItemPricing(traThai, 2).effectiveTotal, 30_000);
-  assert.equal(calculateCartItemPricing(traThai, 2).savings, 0);
-
-  // Mixed cart total + Combo Ấm Áp (55,000 đ)
-  const mixedUnder50 = calculateCartTotals([
-    { product: cayCay, quantity: 3 }, // 8,000 đ (regular 9,000 đ)
-    { product: suonDe, quantity: 2 }, // 3,000 đ (regular 4,000 đ)
-  ]);
-  assert.equal(mixedUnder50.regularSubtotal, 13_000);
-  assert.equal(mixedUnder50.subtotal, 11_000);
-  assert.equal(mixedUnder50.totalSavings, 2_000);
-  assert.equal(mixedUnder50.itemCount, 5);
-  assert.equal(isEligibleForCertificate(mixedUnder50.subtotal), false);
-  assert.equal(getAmountRemainingForCertificate(mixedUnder50.subtotal), 39_000);
-
-  const mixedWithCombo = calculateCartTotals([
-    { product: cayCay, quantity: 3 },
-    { product: suonDe, quantity: 2 },
-    { product: FEATURED_COMBO_PRODUCT, quantity: 1 },
-  ]);
-  assert.equal(FEATURED_COMBO_PRODUCT.price, 55_000);
-  assert.equal(mixedWithCombo.subtotal, 66_000);
-  assert.equal(mixedWithCombo.totalSavings, 2_000);
-  assert.equal(mixedWithCombo.itemCount, 6);
-  assert.equal(isEligibleForCertificate(mixedWithCombo.subtotal), true);
-  assert.equal(getAmountRemainingForCertificate(mixedWithCombo.subtotal), 0);
-});
 
 test('Admin RBAC authorizes bootstrapped super-admin, delegated emails, and protects super-admin from revocation', () => {
   const delegated: AdminUserRecord[] = [
@@ -182,23 +126,6 @@ test('Admin RBAC authorizes bootstrapped super-admin, delegated emails, and prot
   assert.equal(isValidAdminEmail('invalid-email'), false);
 });
 
-test('All 19 menu products use clean person-free product images (zero human booth photos)', () => {
-  const humanBoothPhotos = new Set<string>([
-    CAMPAIGN_ASSETS.boothBuyers,
-    CAMPAIGN_ASSETS.boothCrowd,
-    CAMPAIGN_ASSETS.boothDrinks,
-    CAMPAIGN_ASSETS.boothPacking,
-    CAMPAIGN_ASSETS.boothStandeeVolunteer,
-  ]);
-  assert.equal(CAMPAIGN_PRODUCTS.length, 19);
-  for (const product of CAMPAIGN_PRODUCTS) {
-    assert.equal(
-      humanBoothPhotos.has(product.imageUrl),
-      false,
-      `Product ${product.id} must not use a photo containing people (${product.imageUrl})`,
-    );
-  }
-});
 
 test('SEED_CONTRIBUTIONS starts empty awaiting real campaign updates', () => {
   assert.equal(SEED_CONTRIBUTIONS.length, 0);
@@ -249,41 +176,6 @@ test('formatVnd, formatVietnameseDate and calculateMealsFromAmount work accurate
   assert.equal(calculateMealsFromAmount(0), 0);
 });
 
-test('applyMenuAdminState overrides item prices, stock flags, and appends custom admin items', () => {
-  const updated = applyMenuAdminState(CAMPAIGN_PRODUCTS, {
-    overrides: {
-      'tra-thai-xanh': { price: 18_000, inStock: true, comboNote: 'Thêm trân châu trắng' },
-      'snack-ca': { price: 2_500, inStock: false },
-    },
-    customProducts: [
-      {
-        id: 'combo-noel',
-        name: 'Combo Giáng sinh ấm áp',
-        category: 'gift',
-        categoryLabel: 'Quà tặng',
-        price: 25_000,
-        unitLabel: '1 set',
-        shortDescription: 'Trà thái xanh + Móc khóa lưu niệm',
-        specs: '25.000 đ / 1 set',
-        imageUrl: '/assets/generated/menu-moc-khoa.jpg',
-        imageAlt: 'Combo Giáng sinh',
-        inStock: true,
-        isCustom: true,
-      },
-    ],
-  });
-
-  const traThai = updated.find((p) => p.id === 'tra-thai-xanh');
-  const snackCa = updated.find((p) => p.id === 'snack-ca');
-  const comboNoel = updated.find((p) => p.id === 'combo-noel');
-
-  assert.equal(traThai?.price, 18_000);
-  assert.equal(traThai?.comboNote, 'Thêm trân châu trắng');
-  assert.equal(snackCa?.price, 2_500);
-  assert.equal(snackCa?.inStock, false);
-  assert.equal(comboNoel?.price, 25_000);
-  assert.equal(updated.length, CAMPAIGN_PRODUCTS.length + 1);
-});
 
 test('computeCampaignStats aggregates raised amount, donors, preorders, and meals', () => {
   const stats = computeCampaignStats(MOCK_CONTRIBUTIONS, 35_000_000);
