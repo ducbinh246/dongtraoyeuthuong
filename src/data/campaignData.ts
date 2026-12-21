@@ -25,7 +25,7 @@ export const BOOTSTRAPPED_ADMIN_EMAIL = 'ducbinh0309@gmail.com';
 export const CAMPAIGN_ASSETS = {
   apdLogo: '/assets/logos/apd-logo-transparent.png',
   facultyLogo: '/assets/logos/faculty-logo-transparent.png',
-  certificateTemplate: '/assets/aistudio/watermarked_img_10994500267314325911_a8b49e13.webp',
+  certificateTemplate: '/assets/aistudio/certificate_template_clean_2026.png',
   heroBackdrop: '/assets/aistudio/BACK_b6cc7476.PNG',
   highlandChildrenHero: '/assets/generated/highland-children-winter.jpg',
   highlandValleyBanner: '/assets/generated/highland-valley-school.jpg',
@@ -174,7 +174,7 @@ export const INSPIRING_STORIES: InspiringStory[] = [
     fullText: [
       'Phía sau những bức ảnh rạng rỡ tại sảnh Tòa C là biết bao buổi tối các bạn sinh viên Khoa Kinh tế cùng nhau kiểm đếm kinh phí, phân loại quà ấm và chuẩn bị chuyến hành trình lên bản xa.',
       'Với hình thức ủng hộ trực tuyến qua VietQR và sinh mã đối chiếu ngẫu nhiên (DTYT-XXXXXX), các bạn sinh viên có thể đóng góp nhanh chóng, xem lại bảng vinh danh và tra cứu Giấy Chứng Nhận theo MSV mọi lúc.',
-      'Tất cả nguồn quỹ thu được sẽ được Ban Chấp Hành Liên chi Đoàn Khoa Kinh tế công khai ảnh minh chứng sao kê và mang lên trao tận tay các em học sinh vùng cao trong chuyến thiện nguyện cuối năm.',
+      'Tất cả nguồn quỹ thu được sẽ được Ban Chấp Hành Liên chi Đoàn Khoa Kinh tế tổng hợp minh bạch và mang lên trao tận tay các em học sinh vùng cao trong chuyến thiện nguyện cuối năm.',
     ],
   },
   {
@@ -183,14 +183,14 @@ export const INSPIRING_STORIES: InspiringStory[] = [
     dateLabel: 'Minh bạch 100%',
     title: 'Quản trị chặt chẽ — Tri ân xứng đáng mọi tấm lòng đồng hành',
     summary:
-      'Hệ thống phân tách rõ chế độ Người dùng và Cổng Quản trị viên (chỉ Ban Tổ Chức mới có quyền đối chiếu giao dịch, đăng tải ảnh minh chứng, tải mã QR và phân quyền quản trị viên).',
+      'Hệ thống phân tách rõ chế độ Người dùng và Cổng Quản trị viên (chỉ Ban Tổ Chức mới xem được danh sách tên người đóng góp, đối chiếu giao dịch, xóa bản ghi không hợp lệ, tải mã QR và phân quyền quản trị viên).',
     metricHighlight: 'Cấp Giấy Chứng Nhận Nhà Hảo Tâm bản ngang cho đóng góp từ 50.000 đ trở lên',
     imageUrl: CAMPAIGN_ASSETS.boothPacking,
     imageAlt: 'Tình nguyện viên cẩn thận chuẩn bị quà cho các em nhỏ vùng cao',
     fullText: [
       'Để đảm bảo an toàn thông tin và sự minh bạch cho toàn chiến dịch "Đông trao yêu thương", hệ thống tách biệt hoàn toàn không gian trải nghiệm dành cho Người dùng và Cổng Quản trị viên dành riêng cho Ban Tổ Chức.',
       'Người dùng có thể khám phá hành trình thiện nguyện, ủng hộ trực tiếp qua mã QR thanh toán và nhận ngay Giấy Chứng Nhận Nhà Hảo Tâm bản ngang sắc nét với mọi khoản đóng góp từ 50.000 đ trở lên.',
-      'Ban Tổ Chức sau khi đăng nhập tài khoản Quản trị viên được phân quyền sẽ thực hiện đối chiếu giao dịch theo MSV/mã đối chiếu, cập nhật ảnh minh chứng, thay đổi mã QR thanh toán và chỉ định thêm hoặc thu hồi quyền quản trị viên.',
+      'Ban Tổ Chức sau khi đăng nhập tài khoản Quản trị viên được phân quyền sẽ xem danh sách người đóng góp, đối chiếu giao dịch theo MSV/mã đối chiếu, quản lý/xóa các lượt không hợp lệ, thay đổi mã QR thanh toán và chỉ định thêm hoặc thu hồi quyền quản trị viên.',
     ],
   },
 ];
@@ -278,5 +278,23 @@ export const SEED_STUDENTS: StudentRecord[] = [
   ...EXTRA_BASE_STUDENTS,
 ];
 
-// Cleared by organizer request: leaderboard & fundraising progress start clean awaiting real entries
-export const SEED_CONTRIBUTIONS: ContributionRecord[] = [];
+// Guaranteed organizer-approved contribution so MSV 71731011106 always appears in leaderboard & certificate lookup
+export const SEED_CONTRIBUTIONS: ContributionRecord[] = [
+  {
+    id: 'seed-71731011106-le-duc-binh',
+    donorName: 'Lê Đức Bình',
+    studentId: '71731011106',
+    className: 'KTNNL17A',
+    amount: 60_000,
+    type: 'donation',
+    itemsSummary: 'Ủng hộ trực tiếp chiến dịch Đông trao yêu thương',
+    pickupCode: 'DTYT-717106',
+    pickupStatus: 'direct_donation',
+    paymentMethod: 'vietqr',
+    message: 'Chung tay gửi hơi ấm đến các em nhỏ vùng cao.',
+    isPublic: true,
+    ownerUid: 'seed',
+    createdAtIso: '2026-12-07T08:00:00.000Z',
+    source: 'seed',
+  },
+];

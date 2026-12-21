@@ -15,7 +15,6 @@ import {
   CAMPAIGN_ASSETS,
   CAMPAIGN_DATES,
   CAMPAIGN_FACULTY,
-  CAMPAIGN_GOAL_VND,
   CAMPAIGN_LOCATION,
   CAMPAIGN_NAME,
   CAMPAIGN_UNIVERSITY,
@@ -32,28 +31,24 @@ import type {
   PaymentMethod,
   PaymentQrConfig,
   PickupStatus,
-  ProofCategory,
-  ProofPhotoRecord,
   StudentRecord,
 } from './types/campaign';
 import {
   batchRecordDirectBoothPurchases,
   checkCurrentUserCloudAdminDoc,
   createContributionRecord,
-  createProofPhotoRecord,
-  deleteProofPhotoRecord,
+  deleteContributionRecord,
   getInitialStudents,
   grantAdminRole,
+  loadHiddenContributionIds,
   loadLocalCertificateConfig,
   loadLocalContributions,
   loadLocalDelegatedAdmins,
   loadLocalPaymentQrConfig,
-  loadLocalProofPhotos,
   loadLocalStatusOverrides,
   markOrderPickedUp,
   mergeAdmins,
   mergeContributions,
-  mergeProofPhotos,
   mergeStudents,
   recordDirectBoothPurchase,
   revokeAdminRole,
@@ -61,12 +56,10 @@ import {
   savePaymentQrConfig,
   subscribeCampaignSetting,
   subscribeDelegatedAdmins,
-  subscribeProofPhotos,
   subscribePublicContributions,
   uploadStudentsDirectory,
 } from './services/campaignStore';
 import {
-  computeCampaignStats,
   generatePickupCode,
   isEligibleForCertificate,
   isEmailAuthorizedAdmin,
@@ -77,7 +70,6 @@ import { ErrorBoundary } from './components/ErrorBoundary';
 import { Header } from './components/Header';
 import { HeroSection } from './components/HeroSection';
 import { StoriesSection } from './components/StoriesSection';
-import { ProofGallerySection } from './components/ProofGallerySection';
 import { LeaderboardSection } from './components/LeaderboardSection';
 import { AdminPortalSection, type AdminSubTab } from './components/AdminPortalSection';
 import { AccountAuthModal } from './components/AccountAuthModal';
@@ -119,9 +111,8 @@ function CampaignAppContent() {
   const [paymentQrConfig, setPaymentQrConfig] = useState<PaymentQrConfig>(() =>
     loadLocalPaymentQrConfig(),
   );
-  const [remoteProofs, setRemoteProofs] = useState<ProofPhotoRecord[]>([]);
-  const [localProofs, setLocalProofs] = useState<ProofPhotoRecord[]>(() =>
-    loadLocalProofPhotos(),
+  const [hiddenContributionIds, setHiddenContributionIds] = useState<string[]>(() =>
+    loadHiddenContributionIds(),
   );
 
   const [activeTab, setActiveTab] = useState<AppSectionTab>('home');
@@ -220,20 +211,10 @@ function CampaignAppContent() {
       }
     });
 
-    const unsubProofs = subscribeProofPhotos(
-      (proofs) => {
-        setRemoteProofs(proofs);
-      },
-      () => {
-        // Keep local proof photos active when offline
-      },
-    );
-
     return () => {
       unsubContribs();
       unsubCert();
       unsubPayment();
-      unsubProofs();
     };
   }, [authReady]);
 
@@ -249,18 +230,14 @@ function CampaignAppContent() {
   }, [authReady, isAuthorizedAdmin]);
 
   const allContributions = useMemo(
-    () => mergeContributions(firestoreContributions, localContributions, statusOverrides),
-    [firestoreContributions, localContributions, statusOverrides],
-  );
-
-  const allProofPhotos = useMemo(
-    () => mergeProofPhotos(remoteProofs, localProofs),
-    [remoteProofs, localProofs],
-  );
-
-  const stats = useMemo(
-    () => computeCampaignStats(allContributions, CAMPAIGN_GOAL_VND),
-    [allContributions],
+    () =>
+      mergeContributions(
+        firestoreContributions,
+        localContributions,
+        statusOverrides,
+        hiddenContributionIds,
+      ),
+    [firestoreContributions, localContributions, statusOverrides, hiddenContributionIds],
   );
 
   const handleOpenDonateFromHeader = () => {
@@ -394,34 +371,20 @@ function CampaignAppContent() {
     return res;
   };
 
-  const handleCreateProofPhoto = async (input: {
-    title: string;
-    caption: string;
-    category: ProofCategory;
-    dateLabel: string;
-    amountLabel: string;
-    imageDataUrl: string;
-  }) => {
+  const handleDeleteContribution = async (contribution: ContributionRecord) => {
     if (!isAuthorizedAdmin) {
-      throw new Error('Chỉ Quản trị viên mới có quyền đăng tải ảnh minh chứng.');
+      throw new Error('Chỉ Quản trị viên mới có quyền xóa người trong danh sách ủng hộ.');
     }
-    const res = await createProofPhotoRecord(input, adminRoster);
-    if (!res.syncedToCloud) {
-      setLocalProofs((prev) => [
-        res.savedRecord,
-        ...prev.filter((item) => item.id !== res.savedRecord.id),
-      ]);
+    const res = await deleteContributionRecord(contribution, adminRoster);
+    setLocalContributions((prev) => prev.filter((item) => item.id !== contribution.id));
+    setFirestoreContributions((prev) => prev.filter((item) => item.id !== contribution.id));
+    if (res.hiddenLocally) {
+      setHiddenContributionIds((prev) =>
+        prev.includes(contribution.id) ? prev : [...prev, contribution.id],
+      );
     }
-    return res;
-  };
-
-  const handleDeleteProofPhoto = async (proof: ProofPhotoRecord) => {
-    if (!isAuthorizedAdmin) {
-      throw new Error('Chỉ Quản trị viên mới có quyền xóa ảnh minh chứng.');
-    }
-    const res = await deleteProofPhotoRecord(proof, adminRoster);
-    setLocalProofs((prev) => prev.filter((item) => item.id !== proof.id));
-    return res;
+    setActiveCertificate((prev) => (prev?.id === contribution.id ? null : prev));
+    setActiveReceipt((prev) => (prev?.id === contribution.id ? null : prev));
   };
 
   const handleUploadStudents = async (incomingRecords: StudentRecord[]) => {
@@ -639,8 +602,6 @@ function CampaignAppContent() {
                 transition={{ duration: 0.2 }}
               >
                 <HeroSection
-                  stats={stats}
-                  latestContribution={allContributions[0] || null}
                   onStartDirectDonation={() => {
                     setCheckoutDirectAmount(50_000);
                     setCheckoutOpen(true);
@@ -648,11 +609,6 @@ function CampaignAppContent() {
                   onOpenCertificateLookup={handleOpenCertificateLookup}
                 />
                 <StoriesSection />
-                <ProofGallerySection
-                  proofs={allProofPhotos}
-                  isAdminMode={isAdminMode}
-                  onOpenAdminProofUpload={() => handleJumpToAdminSection('proofs')}
-                />
               </motion.div>
             )}
 
@@ -667,7 +623,9 @@ function CampaignAppContent() {
                 <LeaderboardSection
                   contributions={allContributions}
                   students={students}
+                  isAuthorizedAdmin={isAuthorizedAdmin}
                   onViewCertificate={handleOpenCertificateGuarded}
+                  onDeleteContribution={handleDeleteContribution}
                   onStartContribute={() => {
                     setCheckoutDirectAmount(50_000);
                     setCheckoutOpen(true);
@@ -721,9 +679,7 @@ function CampaignAppContent() {
                   onRevokeAdmin={handleRevokeAdmin}
                   onRecordDirectPurchase={handleRecordDirectPurchase}
                   onBatchImportDirectBuyers={handleBatchImportDirectBuyers}
-                  proofPhotos={allProofPhotos}
-                  onCreateProofPhoto={handleCreateProofPhoto}
-                  onDeleteProofPhoto={handleDeleteProofPhoto}
+                  onDeleteContribution={handleDeleteContribution}
                 />
               </motion.div>
             )}
@@ -768,20 +724,6 @@ function CampaignAppContent() {
                 className="hover:text-[#0F6A4A] transition-colors cursor-pointer"
               >
                 Vinh danh
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setActiveTab('home');
-                  window.setTimeout(() => {
-                    document
-                      .getElementById('anh-minh-chung')
-                      ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-                  }, 120);
-                }}
-                className="hover:text-[#0F6A4A] transition-colors cursor-pointer"
-              >
-                Ảnh minh chứng
               </button>
               <button
                 type="button"

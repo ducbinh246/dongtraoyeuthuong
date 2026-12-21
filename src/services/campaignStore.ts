@@ -49,6 +49,7 @@ const LOCAL_CERTIFICATE_CONFIG_KEY = 'dtyt_local_certificate_config_v2';
 const LOCAL_PAYMENT_QR_KEY = 'dtyt_local_payment_qr_v1';
 const LOCAL_DELEGATED_ADMINS_KEY = 'dtyt_local_delegated_admins_v1';
 const LOCAL_PROOFS_KEY = 'dtyt_local_proofs_v1';
+const LOCAL_HIDDEN_SEED_KEY = 'dtyt_hidden_seed_contributions_v1';
 
 export function isCurrentUserAdmin(delegatedAdmins: AdminUserRecord[] = []): boolean {
   const user = auth.currentUser;
@@ -75,6 +76,36 @@ export function saveLocalContribution(record: ContributionRecord): void {
   } catch {
     // Ignore storage quota errors in private browsing
   }
+}
+
+export function removeLocalContribution(id: string): void {
+  const next = loadLocalContributions().filter((item) => item.id !== id);
+  try {
+    window.localStorage.setItem(LOCAL_CONTRIBUTIONS_KEY, JSON.stringify(next));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+export function loadHiddenContributionIds(): string[] {
+  try {
+    const raw = window.localStorage.getItem(LOCAL_HIDDEN_SEED_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
+export function saveHiddenContributionId(id: string): string[] {
+  const next = Array.from(new Set([...loadHiddenContributionIds(), id]));
+  try {
+    window.localStorage.setItem(LOCAL_HIDDEN_SEED_KEY, JSON.stringify(next));
+  } catch {
+    // Ignore storage quota errors
+  }
+  return next;
 }
 
 export function loadLocalStatusOverrides(): Record<string, PickupStatus> {
@@ -253,17 +284,31 @@ export function mergeContributions(
   firestoreItems: ContributionRecord[],
   localItems: ContributionRecord[],
   statusOverrides: Record<string, PickupStatus>,
+  hiddenIds: string[] = [],
 ): ContributionRecord[] {
+  const hiddenSet = new Set(hiddenIds);
   const byId = new Map<string, ContributionRecord>();
+  const existingMsvs = new Set<string>();
 
-  for (const seed of SEED_CONTRIBUTIONS) {
-    byId.set(seed.id, seed);
-  }
   for (const local of localItems) {
+    if (hiddenSet.has(local.id)) continue;
     byId.set(local.id, local);
+    const norm = normalizeStudentId(local.studentId);
+    if (norm) existingMsvs.add(norm);
   }
   for (const remote of firestoreItems) {
+    if (hiddenSet.has(remote.id)) continue;
     byId.set(remote.id, remote);
+    const norm = normalizeStudentId(remote.studentId);
+    if (norm) existingMsvs.add(norm);
+  }
+  for (const seed of SEED_CONTRIBUTIONS) {
+    if (hiddenSet.has(seed.id)) continue;
+    const norm = normalizeStudentId(seed.studentId);
+    if (norm && existingMsvs.has(norm)) continue;
+    if (!byId.has(seed.id)) {
+      byId.set(seed.id, seed);
+    }
   }
 
   return Array.from(byId.values())
@@ -710,6 +755,34 @@ export async function markOrderPickedUp(
 
   saveLocalStatusOverride(contribution.id, 'picked_up');
   return { syncedToCloud: false };
+}
+
+export async function deleteContributionRecord(
+  contribution: ContributionRecord,
+  delegatedAdmins: AdminUserRecord[] = [],
+): Promise<{ syncedToCloud: boolean; hiddenLocally: boolean }> {
+  if (!isCurrentUserAdmin(delegatedAdmins)) {
+    throw new Error('Chỉ Quản trị viên mới có quyền xóa người trong danh sách ủng hộ.');
+  }
+
+  if (contribution.source === 'firestore') {
+    const path = `contributions/${contribution.id}`;
+    try {
+      await deleteDoc(doc(db, 'contributions', contribution.id));
+    } catch (error) {
+      handleFirestoreError(error, OperationType.DELETE, path);
+    }
+    removeLocalContribution(contribution.id);
+    return { syncedToCloud: true, hiddenLocally: false };
+  }
+
+  if (contribution.source === 'local') {
+    removeLocalContribution(contribution.id);
+    return { syncedToCloud: false, hiddenLocally: false };
+  }
+
+  saveHiddenContributionId(contribution.id);
+  return { syncedToCloud: false, hiddenLocally: true };
 }
 
 export async function fetchStudentFromCloudByMssv(

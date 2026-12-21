@@ -9,20 +9,39 @@ import type {
   CertificateStyleOptions,
   ContributionRecord,
 } from '../types/campaign';
-import { clampCertificateStyleOptions, formatVnd } from './campaignLogic';
+import {
+  clampCertificateStyleOptions,
+  formatCertificateClassLine,
+  formatCertificateMsvLine,
+  formatVnd,
+} from './campaignLogic';
 
 export function getCertificateFontFamily(preset: CertificateFontPreset): {
   nameFontStack: string;
   nameFontWeight: string;
   metaFontStack: string;
   metaFontWeight: string;
+  baseNameWidthRatio: number;
+  baseNameCqw: number;
 } {
+  if (preset === 'script-gold') {
+    return {
+      nameFontStack: '"Great Vibes", "Dancing Script", "Lora", cursive',
+      nameFontWeight: '400',
+      metaFontStack: '"Be Vietnam Pro", "Nunito", system-ui, sans-serif',
+      metaFontWeight: '700',
+      baseNameWidthRatio: 0.068,
+      baseNameCqw: 6.8,
+    };
+  }
   if (preset === 'sans-bold') {
     return {
       nameFontStack: '"Be Vietnam Pro", "Nunito", system-ui, sans-serif',
       nameFontWeight: '800',
       metaFontStack: '"Be Vietnam Pro", "Nunito", system-ui, sans-serif',
       metaFontWeight: '700',
+      baseNameWidthRatio: 0.043,
+      baseNameCqw: 4.3,
     };
   }
   if (preset === 'serif-classic') {
@@ -31,6 +50,8 @@ export function getCertificateFontFamily(preset: CertificateFontPreset): {
       nameFontWeight: '700',
       metaFontStack: '"Be Vietnam Pro", "Nunito", system-ui, sans-serif',
       metaFontWeight: '700',
+      baseNameWidthRatio: 0.046,
+      baseNameCqw: 4.6,
     };
   }
   return {
@@ -38,6 +59,8 @@ export function getCertificateFontFamily(preset: CertificateFontPreset): {
     nameFontWeight: '700',
     metaFontStack: '"Be Vietnam Pro", "Nunito", system-ui, sans-serif',
     metaFontWeight: '700',
+    baseNameWidthRatio: 0.045,
+    baseNameCqw: 4.5,
   };
 }
 
@@ -152,8 +175,9 @@ async function ensureCertificateFontsLoaded(style: CertificateStyleOptions): Pro
     const { nameFontStack, nameFontWeight, metaFontStack, metaFontWeight } =
       getCertificateFontFamily(style.fontPreset);
     await Promise.allSettled([
-      document.fonts.load(`${nameFontWeight} 96px ${nameFontStack}`),
-      document.fonts.load(`${metaFontWeight} 40px ${metaFontStack}`),
+      document.fonts.load(`${nameFontWeight} 148px ${nameFontStack}`),
+      document.fonts.load('400 148px "Great Vibes", cursive'),
+      document.fonts.load(`${metaFontWeight} 52px ${metaFontStack}`),
       document.fonts.load('700 32px "JetBrains Mono", monospace'),
       document.fonts.ready,
     ]);
@@ -193,9 +217,9 @@ export async function renderCertificateToDataUrl(
   const style = clampCertificateStyleOptions(renderOptions?.style);
   await ensureCertificateFontsLoaded(style);
 
-  // Exact native 4:3 dimensions of the official certificate template (2336 x 1752)
-  const width = 2336;
-  const height = 1752;
+  // Exact native A4 landscape dimensions of the cleaned official certificate template (2400 x 1697)
+  const width = 2400;
+  const height = 1697;
   const canvas = document.createElement('canvas');
   canvas.width = width;
   canvas.height = height;
@@ -213,21 +237,22 @@ export async function renderCertificateToDataUrl(
   if (templateImg) {
     ctx.drawImage(templateImg, 0, 0, width, height);
   } else {
-    ctx.fillStyle = '#FAF6E9';
+    ctx.fillStyle = '#FFFFFF';
     ctx.fillRect(0, 0, width, height);
-    ctx.strokeStyle = '#1E6F4E';
-    ctx.lineWidth = 18;
+    ctx.strokeStyle = '#A37633';
+    ctx.lineWidth = 14;
     ctx.strokeRect(36, 36, width - 72, height - 72);
   }
 
-  const { nameFontStack, nameFontWeight, metaFontStack, metaFontWeight } =
+  const { nameFontStack, nameFontWeight, metaFontStack, metaFontWeight, baseNameWidthRatio } =
     getCertificateFontFamily(style.fontPreset);
+  const goldInk = '#A37633';
 
-  // 1. Donor Full Name centered/aligned above the gold horizontal divider (y ~ 38.6%-46.2%)
+  // 1. Donor Full Name centered on the black divider optical axis (x ~ 51.41%, y ~ 47.6%)
   const donorName = (renderOptions?.overrideName ?? contribution.donorName).trim() || 'Nhà hảo tâm';
-  const maxNameWidth = width * 0.72;
-  let nameFontSize = Math.round(width * 0.041 * style.nameScale); // ~96px at scale 1
-  const minNameFontSize = Math.round(width * 0.022);
+  const maxNameWidth = width * 0.7;
+  let nameFontSize = Math.round(width * baseNameWidthRatio * style.nameScale);
+  const minNameFontSize = Math.round(width * 0.025);
 
   while (nameFontSize > minNameFontSize) {
     ctx.font = `${nameFontWeight} ${nameFontSize}px ${nameFontStack}`;
@@ -237,12 +262,12 @@ export async function renderCertificateToDataUrl(
 
   const anchorPctX =
     style.nameAlign === 'left'
-      ? 14 + style.nameOffsetX
+      ? 16.0 + style.nameOffsetX
       : style.nameAlign === 'right'
-        ? 86 + style.nameOffsetX
-        : 50 + style.nameOffsetX;
+        ? 86.8 + style.nameOffsetX
+        : 51.41 + style.nameOffsetX;
   const nameX = width * (anchorPctX / 100);
-  const nameY = height * ((42.3 + style.nameOffsetY) / 100);
+  const nameY = height * ((47.6 + style.nameOffsetY) / 100);
 
   ctx.textAlign = style.nameAlign;
   ctx.textBaseline = 'middle';
@@ -251,111 +276,106 @@ export async function renderCertificateToDataUrl(
     donorName,
     nameX,
     nameY,
-    '#0B462B',
-    style.strokeEnhance ? Math.max(5, Math.round(nameFontSize * 0.095)) : 0,
+    goldInk,
+    style.strokeEnhance ? Math.max(1.5, Math.round(nameFontSize * 0.015 * 10) / 10) : 0,
+    goldInk,
   );
 
-  // 2. Khoa/Viện value right beside printed "Khoa/Viện:" label (printed label ends x ~ 36.4%, center y ~ 50.6%)
-  const facultyOrClass =
-    (renderOptions?.overrideClassName ?? contribution.className).trim() || CAMPAIGN_FACULTY;
-  const maxFacultyWidth = width * 0.184;
-  let facultyFontSize = Math.round(width * 0.0155 * style.metaScale); // ~36px at scale 1
-  const minMetaFontSize = Math.round(width * 0.0105);
+  // 2. Left Meta Line: "LỚP: ..." (or "KHOA KINH TẾ") centered at x ~ 32.7%, y ~ 60.0%
+  const classOrFaculty = formatCertificateClassLine(
+    renderOptions?.overrideClassName ?? contribution.className,
+    CAMPAIGN_FACULTY,
+  );
+  const maxClassWidth = width * 0.34;
+  let classFontSize = Math.round(width * 0.0215 * style.metaScale); // ~52px at scale 1
+  const minMetaFontSize = Math.round(width * 0.012);
 
-  while (facultyFontSize > minMetaFontSize) {
-    ctx.font = `${metaFontWeight} ${facultyFontSize}px ${metaFontStack}`;
-    if (ctx.measureText(facultyOrClass).width <= maxFacultyWidth) break;
-    facultyFontSize -= 2;
+  while (classFontSize > minMetaFontSize) {
+    ctx.font = `${metaFontWeight} ${classFontSize}px ${metaFontStack}`;
+    if (ctx.measureText(classOrFaculty).width <= maxClassWidth) break;
+    classFontSize -= 2;
   }
-  let displayFaculty = facultyOrClass;
-  if (ctx.measureText(displayFaculty).width > maxFacultyWidth) {
-    while (displayFaculty.length > 4 && ctx.measureText(`${displayFaculty}…`).width > maxFacultyWidth) {
-      displayFaculty = displayFaculty.slice(0, -1);
+  let displayClassLine = classOrFaculty;
+  if (ctx.measureText(displayClassLine).width > maxClassWidth) {
+    while (displayClassLine.length > 4 && ctx.measureText(`${displayClassLine}…`).width > maxClassWidth) {
+      displayClassLine = displayClassLine.slice(0, -1);
     }
-    displayFaculty = `${displayFaculty}…`;
+    displayClassLine = `${displayClassLine}…`;
   }
 
-  const metaY = height * ((50.7 + style.metaOffsetY) / 100);
-  ctx.textAlign = 'left';
+  const metaY = height * ((60.0 + style.metaOffsetY) / 100);
+  ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.font = `${metaFontWeight} ${facultyFontSize}px ${metaFontStack}`;
+  ctx.font = `${metaFontWeight} ${classFontSize}px ${metaFontStack}`;
+  if ('letterSpacing' in ctx) {
+    (ctx as CanvasRenderingContext2D & { letterSpacing: string }).letterSpacing = '2.5px';
+  }
   drawCrispText(
     ctx,
-    displayFaculty,
-    width * ((37.2 + style.metaOffsetX) / 100),
+    displayClassLine,
+    width * ((32.7 + style.metaOffsetX) / 100),
     metaY,
-    '#102018',
-    style.strokeEnhance ? Math.max(3, Math.round(facultyFontSize * 0.12)) : 0,
+    goldInk,
+    style.strokeEnhance ? 1 : 0,
+    goldInk,
   );
 
-  // 3. MSV value right beside printed "MSV:" label
-  const studentIdText =
-    (renderOptions?.overrideStudentId ?? contribution.studentId).trim() || 'Khách ủng hộ';
-  const msvFontSize = Math.round(width * 0.016 * style.metaScale);
+  // 3. Right Meta Line: "MSV: ..." (or "NHÀ HẢO TÂM") centered at x ~ 73.5%, y ~ 60.0%
+  const msvLine = formatCertificateMsvLine(renderOptions?.overrideStudentId ?? contribution.studentId);
+  const maxMsvWidth = width * 0.29;
+  let msvFontSize = Math.round(width * 0.0215 * style.metaScale);
+  while (msvFontSize > minMetaFontSize) {
+    ctx.font = `${metaFontWeight} ${msvFontSize}px ${metaFontStack}`;
+    if (ctx.measureText(msvLine).width <= maxMsvWidth) break;
+    msvFontSize -= 2;
+  }
   ctx.font = `${metaFontWeight} ${msvFontSize}px ${metaFontStack}`;
-  ctx.textAlign = 'left';
+  ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   drawCrispText(
     ctx,
-    studentIdText,
-    width * ((61.4 + style.metaOffsetX) / 100),
+    msvLine,
+    width * ((73.5 + style.metaOffsetX) / 100),
     metaY,
-    '#102018',
-    style.strokeEnhance ? Math.max(3, Math.round(msvFontSize * 0.12)) : 0,
+    goldInk,
+    style.strokeEnhance ? 1 : 0,
+    goldInk,
   );
+  if ('letterSpacing' in ctx) {
+    (ctx as CanvasRenderingContext2D & { letterSpacing: string }).letterSpacing = '0px';
+  }
 
-  // 4. Optional Admin-Uploaded BTC Signature & Signer Name beside the round red stamp
-  const sigCenterX = width * 0.788;
+  // 4. Optional Admin-Uploaded Replacement Signature (template already includes Bùi Thanh Ngọc)
   if (signatureImg) {
-    const maxSigW = 320;
-    const maxSigH = 128;
+    const sigCenterX = width * 0.63;
+    const maxSigW = 300;
+    const maxSigH = 115;
     const scale = Math.min(maxSigW / signatureImg.width, maxSigH / signatureImg.height);
     const drawW = signatureImg.width * scale;
     const drawH = signatureImg.height * scale;
+    // Mask built-in signature cleanly only when admin explicitly uploads a replacement signature
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fillRect(width * 0.52, height * 0.785, width * 0.22, height * 0.088);
     ctx.drawImage(
       signatureImg,
       sigCenterX - drawW / 2,
-      height * 0.772 + (maxSigH - drawH) / 2,
+      height * 0.79 + (maxSigH - drawH) / 2,
       drawW,
       drawH,
     );
   }
 
+  // 5. Crisp verification & contribution value centered cleanly on the bottom meadow strip
+  ctx.font = `700 28px ${metaFontStack}`;
   ctx.textAlign = 'center';
-  ctx.textBaseline = 'alphabetic';
-  if (certificateConfig.signerName) {
-    ctx.font = `700 26px ${metaFontStack}`;
-    drawCrispText(
-      ctx,
-      certificateConfig.signerName.toUpperCase(),
-      sigCenterX,
-      height * 0.870,
-      '#102018',
-      style.strokeEnhance ? 3 : 0,
-    );
-  }
-  if (certificateConfig.signerRole) {
-    ctx.font = `600 21px ${metaFontStack}`;
-    drawCrispText(
-      ctx,
-      certificateConfig.signerRole.toUpperCase(),
-      sigCenterX,
-      height * 0.888,
-      '#3B4D42',
-      style.strokeEnhance ? 2 : 0,
-    );
-  }
-
-  // 5. Crisp verification & contribution value cleanly clear of corner flourishes
-  ctx.font = `700 25px ${metaFontStack}`;
-  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
   drawCrispText(
     ctx,
     `Giá trị đóng góp: ${formatVnd(contribution.amount)}  ·  Mã đối chiếu: ${contribution.pickupCode}`,
-    width * 0.635,
-    height * 0.914,
-    '#2F4036',
-    style.strokeEnhance ? 3 : 0,
+    width * 0.514,
+    height * 0.957,
+    '#1F3D13',
+    0,
   );
 
   return canvas.toDataURL('image/png');

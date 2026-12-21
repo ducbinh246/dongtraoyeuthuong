@@ -11,19 +11,14 @@ import {
   HIGHLAND_THEMATIC_SCENES,
   HOME_HIGHLIGHT_GALLERY,
 } from '../data/campaignData';
-import type { CampaignStats, ContributionRecord } from '../types/campaign';
 import { CERTIFICATE_THRESHOLD_VND, formatVnd } from '../utils/campaignLogic';
 
 interface HeroSectionProps {
-  stats: CampaignStats;
-  latestContribution: ContributionRecord | null;
   onStartDirectDonation: () => void;
   onOpenCertificateLookup?: () => void;
 }
 
 export function HeroSection({
-  stats,
-  latestContribution,
   onStartDirectDonation,
   onOpenCertificateLookup,
 }: HeroSectionProps) {
@@ -35,7 +30,6 @@ export function HeroSection({
     imageAlt: string;
   } | null>(null);
 
-  const hasProgressData = stats.donorCount > 0;
   const activeScene = HIGHLAND_THEMATIC_SCENES[activeSceneIdx] || HIGHLAND_THEMATIC_SCENES[0];
 
   const handleStepScene = (delta: number) => {
@@ -47,7 +41,7 @@ export function HeroSection({
   return (
     <section aria-label="Giới thiệu chiến dịch Đông trao yêu thương" className="w-full">
       {/* 1. FULL-BLEED CINEMATIC HIGHLAND HERO WITH COHESIVE OVERLAID TYPOGRAPHY */}
-      <div className="relative w-full min-h-[580px] lg:min-h-[680px] flex flex-col justify-between overflow-hidden bg-[#0E2419]">
+      <div className="relative w-full min-h-[500px] lg:min-h-[580px] flex flex-col justify-center overflow-hidden bg-[#0E2419]">
         {/* Full-bleed background photograph */}
         <motion.img
           src={CAMPAIGN_ASSETS.highlandChildrenHero}
@@ -73,7 +67,7 @@ export function HeroSection({
         />
 
         {/* Hero Typography Content */}
-        <div className="relative z-10 w-full px-4 sm:px-6 lg:px-10 xl:px-12 pt-12 sm:pt-16 lg:pt-20 pb-10 flex-1 flex flex-col justify-center">
+        <div className="relative z-10 w-full px-4 sm:px-6 lg:px-10 xl:px-12 pt-12 sm:pt-16 lg:pt-20 pb-14 sm:pb-16 lg:pb-20 flex-1 flex flex-col justify-center">
           <div className="max-w-4xl xl:max-w-5xl">
             <motion.p
               initial={{ opacity: 0, y: 10 }}
@@ -165,78 +159,6 @@ export function HeroSection({
                 </span>
               </span>
             </motion.div>
-          </div>
-        </div>
-
-        {/* Bottom Integrated Translucent Fundraising Progress Bar */}
-        <div className="relative z-10 w-full border-t border-white/15 bg-[#091D14]/70 backdrop-blur-md">
-          <div className="w-full px-4 sm:px-6 lg:px-10 xl:px-12 py-4 sm:py-5">
-            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-              <div className="flex flex-wrap items-baseline gap-x-5 gap-y-1.5">
-                <div>
-                  <p className="text-[11px] uppercase tracking-wider text-white/70 font-semibold">
-                    Tiến độ gây quỹ chiến dịch
-                  </p>
-                  {hasProgressData ? (
-                    <div className="flex items-baseline gap-2.5 mt-0.5">
-                      <span
-                        data-testid="hero-raised-amount"
-                        className="font-mono text-2xl sm:text-3xl font-bold text-[#FACC15] tabular-nums"
-                      >
-                        {formatVnd(stats.raisedAmount)}
-                      </span>
-                      <span className="text-xs sm:text-sm text-white/75 tabular-nums">
-                        / {formatVnd(stats.goalAmount)} ({stats.percentComplete}%)
-                      </span>
-                    </div>
-                  ) : (
-                    <div className="flex items-baseline gap-2.5 mt-0.5">
-                      <span
-                        data-testid="hero-raised-amount"
-                        className="font-display text-lg sm:text-xl font-semibold text-[#FDE68A]"
-                      >
-                        Đang chờ cập nhật tiến độ
-                      </span>
-                      <span className="text-xs text-white/70 tabular-nums">
-                        · Mục tiêu {formatVnd(stats.goalAmount)}
-                      </span>
-                    </div>
-                  )}
-                </div>
-              </div>
-
-              <div className="flex-1 max-w-xl w-full space-y-1.5">
-                <div
-                  role="progressbar"
-                  aria-label="Tiến độ gây quỹ Đông trao yêu thương"
-                  aria-valuenow={Math.round(stats.percentComplete)}
-                  aria-valuemin={0}
-                  aria-valuemax={100}
-                  className="h-2.5 w-full rounded-full bg-white/18 overflow-hidden"
-                >
-                  <motion.div
-                    initial={{ width: 0 }}
-                    animate={{
-                      width: hasProgressData ? `${Math.max(stats.percentComplete, 3)}%` : '0%',
-                    }}
-                    transition={{ duration: 0.9, ease: 'easeOut' }}
-                    className="h-full rounded-full bg-gradient-to-r from-[#34D399] to-[#FACC15]"
-                  />
-                </div>
-                <div className="flex items-center justify-between text-[11px] sm:text-xs text-white/80 tabular-nums">
-                  <span>
-                    {hasProgressData
-                      ? `${stats.donorCount} lượt đóng góp · ${stats.mealsCount} suất cơm`
-                      : 'Tự động cập nhật tức thì khi có lượt đóng góp mới'}
-                  </span>
-                  {latestContribution && (
-                    <span className="truncate max-w-[200px] text-[#FEF3C7]">
-                      Mới nhất: {latestContribution.donorName}
-                    </span>
-                  )}
-                </div>
-              </div>
-            </div>
           </div>
         </div>
       </div>

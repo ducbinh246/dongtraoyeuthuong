@@ -34,6 +34,8 @@ import type {
 import {
   clampCertificateStyleOptions,
   DEFAULT_CERTIFICATE_STYLE,
+  formatCertificateClassLine,
+  formatCertificateMsvLine,
   formatStudentFacultyLabel,
   formatVnd,
   normalizeStudentId,
@@ -53,7 +55,7 @@ interface CertificateModalProps {
   onOpenAdminSignature?: () => void;
 }
 
-const STYLE_STORAGE_KEY = 'dtyt_certificate_style_v1';
+const STYLE_STORAGE_KEY = 'dtyt_certificate_style_v2';
 
 type ToolTab = 'align' | 'library';
 type FacultyDisplayMode = 'class-faculty' | 'class-only' | 'faculty-only';
@@ -82,7 +84,7 @@ export function CertificateModal({
   const [customName, setCustomName] = useState('');
   const [customClassName, setCustomClassName] = useState('');
   const [customStudentId, setCustomStudentId] = useState('');
-  const [facultyMode, setFacultyMode] = useState<FacultyDisplayMode>('class-faculty');
+  const [facultyMode, setFacultyMode] = useState<FacultyDisplayMode>('class-only');
   const [style, setStyle] = useState<CertificateStyleOptions>(() => loadSavedStyle());
 
   const [libraryQuery, setLibraryQuery] = useState('');
@@ -174,40 +176,58 @@ export function CertificateModal({
   const displayDonorName = customName.trim() || contribution.donorName.trim() || 'Nhà hảo tâm';
   const displayFacultyOrClass = customClassName.trim() || CAMPAIGN_FACULTY;
   const displayStudentId = customStudentId.trim() || 'Khách ủng hộ';
+  const formattedClassLine = formatCertificateClassLine(displayFacultyOrClass, CAMPAIGN_FACULTY);
+  const formattedMsvLine = formatCertificateMsvLine(displayStudentId);
 
-  const { nameFontStack, nameFontWeight, metaFontStack, metaFontWeight } =
+  const { nameFontStack, nameFontWeight, metaFontStack, metaFontWeight, baseNameCqw } =
     getCertificateFontFamily(style.fontPreset);
+  const goldInk = '#A37633';
 
   // Match exact auto-fit curve from certificateCanvas.ts (in cqw where 100cqw = certificate width)
   const nameCharLen = displayDonorName.length;
-  const baseNameCqw =
-    nameCharLen > 28 ? 2.75 : nameCharLen > 22 ? 3.2 : nameCharLen > 17 ? 3.65 : 4.1;
-  const nameFontCqw = Math.max(2.15, Math.min(5.6, baseNameCqw * style.nameScale));
+  const lengthScale =
+    style.fontPreset === 'script-gold'
+      ? nameCharLen > 28
+        ? 0.68
+        : nameCharLen > 22
+          ? 0.78
+          : nameCharLen > 17
+            ? 0.88
+            : 1
+      : nameCharLen > 28
+        ? 0.64
+        : nameCharLen > 22
+          ? 0.76
+          : nameCharLen > 17
+            ? 0.88
+            : 1;
+  const nameFontCqw = Math.max(2.5, Math.min(9.4, baseNameCqw * lengthScale * style.nameScale));
 
-  const facultyLen = displayFacultyOrClass.length;
-  const baseFacultyCqw =
-    facultyLen > 24 ? 1.12 : facultyLen > 18 ? 1.28 : facultyLen > 14 ? 1.42 : 1.55;
-  const facultyFontCqw = Math.max(0.98, Math.min(2.2, baseFacultyCqw * style.metaScale));
-  const msvFontCqw = Math.max(1.05, Math.min(2.25, 1.6 * style.metaScale));
+  const classLen = formattedClassLine.length;
+  const baseClassCqw =
+    classLen > 26 ? 1.38 : classLen > 20 ? 1.62 : classLen > 15 ? 1.88 : 2.15;
+  const classFontCqw = Math.max(1.2, Math.min(2.9, baseClassCqw * style.metaScale));
 
-  const haloRule = style.strokeEnhance
+  const msvLen = formattedMsvLine.length;
+  const baseMsvCqw = msvLen > 20 ? 1.55 : msvLen > 16 ? 1.82 : 2.15;
+  const msvFontCqw = Math.max(1.2, Math.min(2.9, baseMsvCqw * style.metaScale));
+
+  const goldStrokeRule = style.strokeEnhance
     ? {
-        paintOrder: 'stroke fill' as const,
-        WebkitTextStroke: '0.26cqw rgba(250, 246, 233, 0.94)',
+        WebkitTextStroke: `${style.fontPreset === 'script-gold' ? '0.06cqw' : '0.03cqw'} ${goldInk}`,
       }
     : undefined;
 
-  const metaHaloRule = style.strokeEnhance
+  const metaStrokeRule = style.strokeEnhance
     ? {
-        paintOrder: 'stroke fill' as const,
-        WebkitTextStroke: '0.18cqw rgba(250, 246, 233, 0.94)',
+        WebkitTextStroke: `0.03cqw ${goldInk}`,
       }
     : undefined;
 
   const nameBoxStyle: CSSProperties = {
-    left: `${14 + style.nameOffsetX}%`,
-    right: `${14 - style.nameOffsetX}%`,
-    top: `${42.3 + style.nameOffsetY}%`,
+    left: `${16.0 + style.nameOffsetX}%`,
+    right: `${13.2 - style.nameOffsetX}%`,
+    top: `${47.6 + style.nameOffsetY}%`,
     transform: 'translateY(-50%)',
     justifyContent:
       style.nameAlign === 'left'
@@ -284,6 +304,7 @@ export function CertificateModal({
   };
 
   const fontPresets: { id: CertificateFontPreset; label: string; sampleFont: string }[] = [
+    { id: 'script-gold', label: 'Chữ ký vàng (Gốc)', sampleFont: '"Dancing Script", "Lora", cursive' },
     { id: 'serif-crisp', label: 'Noto Serif Sắc nét', sampleFont: '"Noto Serif", serif' },
     { id: 'serif-classic', label: 'Lora Cổ điển', sampleFont: '"Lora", serif' },
     { id: 'sans-bold', label: 'Be Vietnam Rõ nét', sampleFont: '"Be Vietnam Pro", sans-serif' },
@@ -311,7 +332,7 @@ export function CertificateModal({
               Giấy Chứng Nhận Nhà Hảo Tâm — {CAMPAIGN_NAME}
             </h2>
             <p className="text-xs text-[#4B5D52] mt-0.5">
-              Mẫu chuẩn {CAMPAIGN_NAME} 2026 (2336×1752px) · Chọn sinh viên từ thư viện MSV, căn chỉnh chữ sắc nét và tải PNG.
+              Mẫu chuẩn {CAMPAIGN_NAME} 2026 (2400×1697px · A4 ngang) · Chọn sinh viên từ thư viện MSV, căn chỉnh chữ và tải PNG.
             </p>
           </div>
           <button
@@ -326,12 +347,12 @@ export function CertificateModal({
 
         {/* Main Split Layout: Crisp Native-DPI Certificate Preview + Calibration / Library Panel */}
         <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_355px] gap-4 lg:gap-5 items-start">
-          {/* Left: Landscape 4:3 Certificate Sheet using @container cqw (ZERO transform blur!) */}
+          {/* Left: A4 Landscape Certificate Sheet using @container cqw (ZERO transform blur!) */}
           <div className="space-y-2">
             <div
               data-testid="charity-certificate-sheet"
               style={{ containerType: 'inline-size' }}
-              className="relative w-full aspect-[4/3] overflow-hidden rounded-xl shadow-md border border-[#D4DCD2] bg-[#FAF6E9]"
+              className="relative w-full aspect-[2400/1697] overflow-hidden rounded-xl shadow-md border border-[#D4DCD2] bg-white"
             >
               <img
                 src={CAMPAIGN_ASSETS.certificateTemplate}
@@ -339,7 +360,7 @@ export function CertificateModal({
                 className="w-full h-full object-cover select-none pointer-events-none"
               />
 
-              {/* 1. Donor Full Name */}
+              {/* 1. Donor Full Name in Antique Gold */}
               <div
                 style={nameBoxStyle}
                 className="absolute flex items-center pointer-events-none"
@@ -350,9 +371,9 @@ export function CertificateModal({
                     fontFamily: nameFontStack,
                     fontWeight: nameFontWeight,
                     fontSize: `${nameFontCqw}cqw`,
-                    color: '#0B462B',
-                    lineHeight: 1.15,
-                    ...haloRule,
+                    color: goldInk,
+                    lineHeight: 1.2,
+                    ...goldStrokeRule,
                   }}
                   className="max-w-full whitespace-nowrap"
                 >
@@ -360,42 +381,43 @@ export function CertificateModal({
                 </p>
               </div>
 
-              {/* 2. Khoa/Viện value right beside printed "Khoa/Viện:" label */}
+              {/* 2. Left Meta Line: "LỚP: ..." (or "KHOA KINH TẾ") */}
               <div
                 style={{
-                  left: `${37.2 + style.metaOffsetX}%`,
-                  top: `${50.7 + style.metaOffsetY}%`,
-                  width: '18.6%',
-                  transform: 'translateY(-50%)',
+                  left: `${32.7 + style.metaOffsetX}%`,
+                  top: `${60.0 + style.metaOffsetY}%`,
+                  width: '34%',
+                  transform: 'translate(-50%, -50%)',
                 }}
-                className="absolute flex items-center pointer-events-none"
+                className="absolute flex items-center justify-center pointer-events-none"
               >
                 <p
                   data-testid="certificate-faculty-text"
-                  title={displayFacultyOrClass}
+                  title={formattedClassLine}
                   style={{
                     fontFamily: metaFontStack,
                     fontWeight: metaFontWeight,
-                    fontSize: `${facultyFontCqw}cqw`,
-                    color: '#102018',
+                    fontSize: `${classFontCqw}cqw`,
+                    color: goldInk,
                     lineHeight: 1.15,
-                    ...metaHaloRule,
+                    letterSpacing: '0.1em',
+                    ...metaStrokeRule,
                   }}
-                  className="truncate max-w-full"
+                  className="truncate max-w-full text-center"
                 >
-                  {displayFacultyOrClass}
+                  {formattedClassLine}
                 </p>
               </div>
 
-              {/* 3. MSV value right beside printed "MSV:" label */}
+              {/* 3. Right Meta Line: "MSV: ..." (or "NHÀ HẢO TÂM") */}
               <div
                 style={{
-                  left: `${61.4 + style.metaOffsetX}%`,
-                  top: `${50.7 + style.metaOffsetY}%`,
-                  width: '21.5%',
-                  transform: 'translateY(-50%)',
+                  left: `${73.5 + style.metaOffsetX}%`,
+                  top: `${60.0 + style.metaOffsetY}%`,
+                  width: '29%',
+                  transform: 'translate(-50%, -50%)',
                 }}
-                className="absolute flex items-center pointer-events-none"
+                className="absolute flex items-center justify-center pointer-events-none"
               >
                 <p
                   data-testid="certificate-msv-text"
@@ -403,72 +425,46 @@ export function CertificateModal({
                     fontFamily: metaFontStack,
                     fontWeight: metaFontWeight,
                     fontSize: `${msvFontCqw}cqw`,
-                    color: '#102018',
+                    color: goldInk,
                     lineHeight: 1.15,
-                    letterSpacing: '0.02em',
-                    ...metaHaloRule,
+                    letterSpacing: '0.08em',
+                    ...metaStrokeRule,
                   }}
-                  className="truncate max-w-full"
+                  className="truncate max-w-full text-center"
                 >
-                  {displayStudentId}
+                  {formattedMsvLine}
                 </p>
               </div>
 
-              {/* 4. Optional BTC uploaded signature & signer name beside the round red stamp */}
-              {(certificateConfig.signatureDataUrl || certificateConfig.signerName) && (
-                <div className="absolute left-[70.6%] top-[77.2%] w-[16.5%] flex flex-col items-center text-center pointer-events-none">
-                  {certificateConfig.signatureDataUrl && (
-                    <img
-                      data-testid="certificate-signature-img"
-                      src={certificateConfig.signatureDataUrl}
-                      alt="Chữ ký Ban Tổ Chức"
-                      className="max-h-[5.5cqw] max-w-[13.5cqw] object-contain"
-                    />
-                  )}
-                  {certificateConfig.signerName && (
-                    <p
-                      style={{
-                        fontFamily: metaFontStack,
-                        fontSize: '1.12cqw',
-                        ...metaHaloRule,
-                      }}
-                      className="font-bold text-[#102018] uppercase leading-tight mt-[0.3cqw]"
-                    >
-                      {certificateConfig.signerName}
-                    </p>
-                  )}
-                  {certificateConfig.signerRole && (
-                    <p
-                      style={{
-                        fontFamily: metaFontStack,
-                        fontSize: '0.9cqw',
-                      }}
-                      className="font-semibold text-[#3B4D42] uppercase leading-tight"
-                    >
-                      {certificateConfig.signerRole}
-                    </p>
-                  )}
+              {/* 4. Optional Admin-Uploaded Replacement Signature (built-in Bùi Thanh Ngọc signature is kept by default) */}
+              {certificateConfig.signatureDataUrl && (
+                <div className="absolute left-[52%] top-[78.5%] w-[22%] h-[8.8%] bg-white flex items-center justify-center pointer-events-none">
+                  <img
+                    data-testid="certificate-signature-img"
+                    src={certificateConfig.signatureDataUrl}
+                    alt="Chữ ký Ban Tổ Chức"
+                    className="max-h-full max-w-[90%] object-contain"
+                  />
                 </div>
               )}
 
-              {/* 5. Crisp verification & contribution value cleanly clear of corner flourishes */}
-              <div className="absolute left-[46%] right-[19%] bottom-[7.4%] text-center pointer-events-none">
+              {/* 5. Crisp verification & contribution value centered cleanly on the bottom meadow strip */}
+              <div className="absolute left-[51.4%] top-[95.7%] -translate-x-1/2 -translate-y-1/2 text-center pointer-events-none">
                 <p
                   style={{
                     fontFamily: metaFontStack,
-                    fontSize: '1.08cqw',
-                    ...metaHaloRule,
+                    fontSize: '1.16cqw',
                   }}
-                  className="font-bold text-[#2F4036] tracking-tight whitespace-nowrap"
+                  className="font-bold text-[#1F3D13] tracking-tight whitespace-nowrap"
                 >
                   Giá trị đóng góp:{' '}
-                  <span className="font-mono font-bold text-[#0B462B] tabular-nums">
+                  <span className="font-mono font-bold text-[#142D0A] tabular-nums">
                     {formatVnd(contribution.amount)}
                   </span>{' '}
                   · Mã đối chiếu:{' '}
                   <span
                     data-testid="certificate-pickup-code"
-                    className="font-mono font-bold text-[#102018]"
+                    className="font-mono font-bold text-[#142D0A]"
                   >
                     {contribution.pickupCode}
                   </span>
@@ -477,7 +473,7 @@ export function CertificateModal({
             </div>
 
             <p className="text-[11px] text-[#5E7065] text-center sm:text-left">
-              Bản xem trước hiển thị đúng tỉ lệ nét chữ xuất ra tệp PNG 2336×1752px.
+              Bản xem trước hiển thị đúng tỉ lệ nét chữ xuất ra tệp PNG 2400×1697px (khổ A4 ngang).
             </p>
           </div>
 
@@ -586,7 +582,7 @@ export function CertificateModal({
                   <span className="block text-[11px] font-bold text-[#2D4035]">
                     Kiểu chữ & Độ sắc nét
                   </span>
-                  <div className="grid grid-cols-3 gap-1.5">
+                  <div className="grid grid-cols-2 gap-1.5">
                     {fontPresets.map((preset) => (
                       <button
                         key={preset.id}
@@ -594,7 +590,9 @@ export function CertificateModal({
                         data-testid={`cert-font-${preset.id}`}
                         onClick={() => updateStyle({ fontPreset: preset.id })}
                         style={{ fontFamily: preset.sampleFont }}
-                        className={`px-2 py-1.5 text-[11px] font-bold rounded-lg border text-center transition-colors cursor-pointer ${
+                        className={`px-2 py-1.5 rounded-lg border text-center transition-colors cursor-pointer ${
+                          preset.id === 'script-gold' ? 'text-[14px] font-semibold leading-tight' : 'text-xs font-bold'
+                        } ${
                           style.fontPreset === preset.id
                             ? 'bg-[#0F6A4A] text-white border-[#0F6A4A]'
                             : 'bg-white text-[#15221B] border-[#D3DDD4] hover:border-[#0F6A4A]'
@@ -613,7 +611,7 @@ export function CertificateModal({
                       onChange={(e) => updateStyle({ strokeEnhance: e.target.checked })}
                       className="rounded border-[#9FB3A6] text-[#0F6A4A] focus:ring-[#0F6A4A]"
                     />
-                    Tô viền nền sáng chống mất nét chữ
+                    Tăng độ đậm nét chữ vàng
                   </label>
                 </div>
 

@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { motion } from 'motion/react';
-import { Award, CheckCircle2, HeartHandshake, Search, Sparkles } from 'lucide-react';
+import { Award, CheckCircle2, HeartHandshake, Lock, Search, Sparkles, Trash2 } from 'lucide-react';
 import { CAMPAIGN_ASSETS, CAMPAIGN_FACULTY, CAMPAIGN_LOCATION, CAMPAIGN_NAME } from '../data/campaignData';
 import type { ContributionRecord, StudentRecord } from '../types/campaign';
 import {
@@ -15,20 +15,28 @@ import { fetchStudentFromCloudByMssv } from '../services/campaignStore';
 interface LeaderboardSectionProps {
   contributions: ContributionRecord[];
   students: StudentRecord[];
+  isAuthorizedAdmin?: boolean;
   onViewCertificate: (contribution: ContributionRecord) => void;
   onStartContribute?: () => void;
+  onDeleteContribution?: (contribution: ContributionRecord) => Promise<void>;
 }
 
 export function LeaderboardSection({
   contributions,
   students,
+  isAuthorizedAdmin = false,
   onViewCertificate,
   onStartContribute,
+  onDeleteContribution,
 }: LeaderboardSectionProps) {
   const [msvInput, setMsvInput] = useState('');
   const [submittedMsv, setSubmittedMsv] = useState('');
   const [cloudStudent, setCloudStudent] = useState<StudentRecord | null>(null);
   const [lookupLoading, setLookupLoading] = useState(false);
+  const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [deleteNotice, setDeleteNotice] = useState<string | null>(null);
 
   const leaderboard = useMemo(
     () => buildLeaderboard(contributions, 'all'),
@@ -64,9 +72,27 @@ export function LeaderboardSection({
     }
   };
 
+  const handleConfirmDelete = async (record: ContributionRecord) => {
+    if (!onDeleteContribution || !isAuthorizedAdmin) return;
+    setDeleteError(null);
+    setDeleteNotice(null);
+    setDeletingId(record.id);
+    try {
+      await onDeleteContribution(record);
+      setPendingDeleteId(null);
+      setDeleteNotice(`Đã xóa lượt đóng góp của "${record.donorName}" (${record.pickupCode}).`);
+    } catch (err) {
+      setDeleteError(
+        err instanceof Error ? err.message : 'Không thể xóa lượt đóng góp này. Vui lòng thử lại.',
+      );
+    } finally {
+      setDeletingId(null);
+    }
+  };
+
   const topThree = leaderboard.slice(0, 3);
   const restRanks = leaderboard.slice(3, 12);
-  const recentContributions = contributions.slice(0, 5);
+  const recentContributions = contributions.slice(0, 10);
 
   return (
     <section id="vinh-danh" className="w-full bg-[#F9FAF8]">
@@ -322,7 +348,50 @@ export function LeaderboardSection({
           )}
         </section>
 
-        {contributions.length === 0 ? (
+        {!isAuthorizedAdmin ? (
+          <motion.div
+            initial={{ opacity: 0, y: 12 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.35 }}
+            data-testid="leaderboard-admin-only-notice"
+            className="bg-white border border-[#E2E7E0] rounded-2xl p-8 sm:p-12 text-center max-w-2xl mx-auto space-y-4 shadow-xs"
+          >
+            <div className="w-12 h-12 rounded-xl bg-[#EDF5F0] text-[#0F6A4A] flex items-center justify-center mx-auto">
+              <Lock className="w-6 h-6" />
+            </div>
+            <div className="space-y-1.5">
+              <h3 className="font-display text-2xl font-bold text-[#15221B]">
+                Danh sách tên người đóng góp được bảo mật
+              </h3>
+              <p className="text-sm text-[#4B5D52] leading-relaxed">
+                Để đảm bảo quyền riêng tư, họ tên và danh sách chi tiết người ủng hộ chỉ hiển thị
+                với <strong className="text-[#15221B]">Quản trị viên Ban Tổ Chức</strong>. Bạn vẫn
+                có thể nhập chính xác <strong className="text-[#15221B]">Mã số sinh viên (MSV)</strong>{' '}
+                ở khung phía trên để tra cứu đóng góp của riêng mình và tải Giấy Chứng Nhận.
+              </p>
+            </div>
+            <div className="pt-2 flex flex-wrap items-center justify-center gap-3">
+              <button
+                type="button"
+                onClick={() => {
+                  document.getElementById('student-cert-msv-input')?.focus();
+                }}
+                className="px-4 py-2.5 text-sm font-semibold text-[#0F6A4A] bg-[#EDF5F0] border border-[#B7DEC9] rounded-lg hover:bg-[#DFF0E6] transition-colors cursor-pointer"
+              >
+                Tra cứu bằng MSV của tôi
+              </button>
+              {onStartContribute && (
+                <button
+                  type="button"
+                  onClick={onStartContribute}
+                  className="px-5 py-2.5 text-sm font-semibold text-white bg-[#0F6A4A] rounded-lg hover:bg-[#0B5339] transition-colors cursor-pointer"
+                >
+                  Ủng hộ &amp; Nhận Giấy Chứng Nhận
+                </button>
+              )}
+            </div>
+          </motion.div>
+        ) : contributions.length === 0 ? (
           <motion.div
             initial={{ opacity: 0, y: 16 }}
             animate={{ opacity: 1, y: 0 }}
@@ -357,10 +426,37 @@ export function LeaderboardSection({
             )}
           </motion.div>
         ) : (
-          <>
+          <div data-testid="leaderboard-admin-list" className="space-y-6">
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-[#0F241A] text-white px-5 py-3.5 text-xs sm:text-sm">
+              <p className="font-semibold text-[#FDE68A] inline-flex items-center gap-2">
+                <Lock className="w-4 h-4 shrink-0" />
+                Chế độ Quản trị viên: Chỉ bạn mới nhìn thấy danh sách tên người đóng góp này và có quyền xóa.
+              </p>
+              <span className="font-mono text-white/80 tabular-nums">
+                {leaderboard.length} người · {contributions.length} lượt ghi nhận
+              </span>
+            </div>
+
+            {deleteError && (
+              <p
+                role="alert"
+                className="text-xs font-semibold text-[#B91C1C] bg-[#FEF2F2] border border-[#FECACA] rounded-xl px-4 py-3"
+              >
+                {deleteError}
+              </p>
+            )}
+            {deleteNotice && (
+              <p
+                role="status"
+                className="text-xs font-semibold text-[#0F6A4A] bg-[#EDF5F0] border border-[#9FD5B9] rounded-xl px-4 py-3"
+              >
+                {deleteNotice}
+              </p>
+            )}
+
             {/* Top 3 Honorees Row */}
             {topThree.length > 0 ? (
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-10">
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-4">
                 {topThree.map((entry, idx) => {
                   const isFirst = entry.rank === 1;
                   const canCert = isEligibleForCertificate(entry.totalAmount);
@@ -372,6 +468,8 @@ export function LeaderboardSection({
                         ? `Tổng hợp ${entry.contributionCount} lượt ủng hộ & đóng góp`
                         : entry.latestContribution.itemsSummary,
                   };
+                  const isConfirming = pendingDeleteId === entry.latestContribution.id;
+                  const isDeleting = deletingId === entry.latestContribution.id;
                   return (
                     <motion.div
                       key={entry.key}
@@ -417,23 +515,59 @@ export function LeaderboardSection({
                         )}
                       </div>
 
-                      <div className="pt-4 border-t border-[#E2E7E0] flex items-center justify-between gap-2">
-                        <span className="text-xs font-mono text-[#5E7065]">
-                          {entry.latestContribution.pickupCode}
-                        </span>
-                        {canCert ? (
-                          <button
-                            type="button"
-                            onClick={() => onViewCertificate(certPayload)}
-                            className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#0F6A4A] hover:text-[#0B5339] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-                          >
-                            <Award className="w-3.5 h-3.5" />
-                            Xem chứng nhận
-                          </button>
-                        ) : (
-                          <span className="text-[11px] text-[#7A8A80]">
-                            Dưới 50.000 đ
+                      <div className="pt-4 border-t border-[#E2E7E0] space-y-2.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-xs font-mono text-[#5E7065]">
+                            {entry.latestContribution.pickupCode}
                           </span>
+                          {canCert ? (
+                            <button
+                              type="button"
+                              onClick={() => onViewCertificate(certPayload)}
+                              className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#0F6A4A] hover:text-[#0B5339] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                            >
+                              <Award className="w-3.5 h-3.5" />
+                              Xem chứng nhận
+                            </button>
+                          ) : (
+                            <span className="text-[11px] text-[#7A8A80]">
+                              Dưới 50.000 đ
+                            </span>
+                          )}
+                        </div>
+                        {onDeleteContribution && (
+                          <div className="flex items-center justify-end gap-2">
+                            {isConfirming ? (
+                              <>
+                                <button
+                                  type="button"
+                                  disabled={isDeleting}
+                                  onClick={() => void handleConfirmDelete(entry.latestContribution)}
+                                  className="px-2.5 py-1 text-xs font-semibold text-white bg-[#B91C1C] rounded hover:bg-[#991B1B] disabled:opacity-60 cursor-pointer"
+                                >
+                                  {isDeleting ? 'Đang xóa...' : 'Xác nhận xóa'}
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={isDeleting}
+                                  onClick={() => setPendingDeleteId(null)}
+                                  className="px-2.5 py-1 text-xs font-semibold text-[#4B5D52] bg-[#E2E7E0] rounded cursor-pointer"
+                                >
+                                  Hủy
+                                </button>
+                              </>
+                            ) : (
+                              <button
+                                type="button"
+                                data-testid={`leaderboard-delete-${entry.latestContribution.id}`}
+                                onClick={() => setPendingDeleteId(entry.latestContribution.id)}
+                                className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold text-[#B91C1C] bg-[#FEF2F2] rounded hover:bg-[#FEE2E2] cursor-pointer"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                                Xóa lượt gần nhất
+                              </button>
+                            )}
+                          </div>
                         )}
                       </div>
                     </motion.div>
@@ -441,7 +575,7 @@ export function LeaderboardSection({
                 })}
               </div>
             ) : (
-              <div className="bg-white border border-[#E2E7E0] rounded-2xl p-8 text-center text-sm text-[#4B5D52] mb-10">
+              <div className="bg-white border border-[#E2E7E0] rounded-2xl p-8 text-center text-sm text-[#4B5D52]">
                 Chưa có lượt đóng góp nào trong mục này.
               </div>
             )}
@@ -464,7 +598,7 @@ export function LeaderboardSection({
                           <th className="py-3 pl-6 pr-3 font-medium">Hạng</th>
                           <th className="py-3 px-3 font-medium">Nhà hảo tâm</th>
                           <th className="py-3 px-3 font-medium text-right">Tổng đóng góp</th>
-                          <th className="py-3 pl-3 pr-6 font-medium text-right">Chứng nhận</th>
+                          <th className="py-3 pl-3 pr-6 font-medium text-right">Thao tác</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-[#EDF2ED] text-sm">
@@ -478,6 +612,8 @@ export function LeaderboardSection({
                                 ? `Tổng hợp ${entry.contributionCount} lượt ủng hộ & đóng góp`
                                 : entry.latestContribution.itemsSummary,
                           };
+                          const isConfirming = pendingDeleteId === entry.latestContribution.id;
+                          const isDeleting = deletingId === entry.latestContribution.id;
                           return (
                             <tr key={entry.key} className="hover:bg-[#F9FAF8] transition-colors">
                               <td className="py-3.5 pl-6 pr-3 font-mono text-xs font-semibold text-[#4B5D52] tabular-nums">
@@ -495,17 +631,51 @@ export function LeaderboardSection({
                                 {formatVnd(entry.totalAmount)}
                               </td>
                               <td className="py-3.5 pl-3 pr-6 text-right">
-                                {canCert ? (
-                                  <button
-                                    type="button"
-                                    onClick={() => onViewCertificate(certPayload)}
-                                    className="text-xs font-semibold text-[#15221B] hover:text-[#0F6A4A] underline underline-offset-4 cursor-pointer whitespace-nowrap"
-                                  >
-                                    Xem giấy
-                                  </button>
-                                ) : (
-                                  <span className="text-[11px] text-[#7A8A80]">&lt; 50k</span>
-                                )}
+                                <div className="inline-flex flex-wrap items-center justify-end gap-2">
+                                  {canCert ? (
+                                    <button
+                                      type="button"
+                                      onClick={() => onViewCertificate(certPayload)}
+                                      className="text-xs font-semibold text-[#15221B] hover:text-[#0F6A4A] underline underline-offset-4 cursor-pointer whitespace-nowrap"
+                                    >
+                                      Xem giấy
+                                    </button>
+                                  ) : (
+                                    <span className="text-[11px] text-[#7A8A80]">&lt; 50k</span>
+                                  )}
+                                  {onDeleteContribution && (
+                                    isConfirming ? (
+                                      <>
+                                        <button
+                                          type="button"
+                                          disabled={isDeleting}
+                                          onClick={() => void handleConfirmDelete(entry.latestContribution)}
+                                          className="px-2 py-1 text-[11px] font-semibold text-white bg-[#B91C1C] rounded hover:bg-[#991B1B] cursor-pointer"
+                                        >
+                                          {isDeleting ? '...' : 'Xác nhận xóa'}
+                                        </button>
+                                        <button
+                                          type="button"
+                                          disabled={isDeleting}
+                                          onClick={() => setPendingDeleteId(null)}
+                                          className="px-2 py-1 text-[11px] font-semibold text-[#4B5D52] bg-[#E2E7E0] rounded cursor-pointer"
+                                        >
+                                          Hủy
+                                        </button>
+                                      </>
+                                    ) : (
+                                      <button
+                                        type="button"
+                                        data-testid={`leaderboard-delete-${entry.latestContribution.id}`}
+                                        onClick={() => setPendingDeleteId(entry.latestContribution.id)}
+                                        className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-semibold text-[#B91C1C] bg-[#FEF2F2] rounded hover:bg-[#FEE2E2] cursor-pointer"
+                                      >
+                                        <Trash2 className="w-3 h-3" />
+                                        Xóa
+                                      </button>
+                                    )
+                                  )}
+                                </div>
                               </td>
                             </tr>
                           );
@@ -523,7 +693,7 @@ export function LeaderboardSection({
               <div className="lg:col-span-5 bg-white border border-[#E2E7E0] rounded-2xl overflow-hidden flex flex-col">
                 <div className="px-6 py-4 border-b border-[#E2E7E0] flex items-center justify-between">
                   <h3 className="text-sm font-semibold text-[#15221B]">Đóng góp mới ghi nhận</h3>
-                  <span className="text-xs text-[#5E7065]">Tự động cập nhật</span>
+                  <span className="text-xs text-[#5E7065]">Quản trị viên</span>
                 </div>
                 <ul
                   data-testid="recent-contributions-list"
@@ -531,44 +701,82 @@ export function LeaderboardSection({
                 >
                   {recentContributions.map((item) => {
                     const canCert = isEligibleForCertificate(item.amount);
+                    const isConfirming = pendingDeleteId === item.id;
+                    const isDeleting = deletingId === item.id;
                     return (
-                      <li key={item.id} className="px-6 py-4 flex items-start justify-between gap-4">
-                        <div className="min-w-0">
-                          <p className="text-sm font-semibold text-[#15221B] truncate">
-                            {item.donorName}
-                          </p>
-                          <p className="text-xs text-[#5E7065] truncate mt-0.5">{item.itemsSummary}</p>
-                          {item.message && (
-                            <p className="text-xs text-[#4B5D52] italic mt-1 line-clamp-1">
-                              “{item.message}”
+                      <li key={item.id} className="px-6 py-4 space-y-2">
+                        <div className="flex items-start justify-between gap-4">
+                          <div className="min-w-0">
+                            <p className="text-sm font-semibold text-[#15221B] truncate">
+                              {item.donorName}
                             </p>
-                          )}
+                            <p className="text-xs text-[#5E7065] truncate mt-0.5">{item.itemsSummary}</p>
+                            {item.message && (
+                              <p className="text-xs text-[#4B5D52] italic mt-1 line-clamp-1">
+                                “{item.message}”
+                              </p>
+                            )}
+                          </div>
+                          <div className="text-right shrink-0">
+                            <p className="font-mono text-sm font-semibold text-[#0F6A4A] tabular-nums">
+                              +{formatVnd(item.amount)}
+                            </p>
+                            {canCert ? (
+                              <button
+                                type="button"
+                                onClick={() => onViewCertificate(item)}
+                                className="text-xs font-semibold text-[#0F6A4A] hover:underline mt-0.5 cursor-pointer"
+                              >
+                                Chứng nhận
+                              </button>
+                            ) : (
+                              <span className="block text-[11px] text-[#7A8A80] mt-0.5">
+                                &lt; 50k
+                              </span>
+                            )}
+                          </div>
                         </div>
-                        <div className="text-right shrink-0">
-                          <p className="font-mono text-sm font-semibold text-[#0F6A4A] tabular-nums">
-                            +{formatVnd(item.amount)}
-                          </p>
-                          {canCert ? (
-                            <button
-                              type="button"
-                              onClick={() => onViewCertificate(item)}
-                              className="text-xs font-semibold text-[#0F6A4A] hover:underline mt-0.5 cursor-pointer"
-                            >
-                              Chứng nhận
-                            </button>
-                          ) : (
-                            <span className="block text-[11px] text-[#7A8A80] mt-0.5">
-                              &lt; 50k
-                            </span>
-                          )}
-                        </div>
+                        {onDeleteContribution && (
+                          <div className="flex items-center justify-end gap-2">
+                            {isConfirming ? (
+                              <>
+                                <button
+                                  type="button"
+                                  disabled={isDeleting}
+                                  onClick={() => void handleConfirmDelete(item)}
+                                  className="px-2.5 py-1 text-[11px] font-semibold text-white bg-[#B91C1C] rounded hover:bg-[#991B1B] disabled:opacity-60 cursor-pointer"
+                                >
+                                  {isDeleting ? 'Đang xóa...' : 'Xác nhận xóa'}
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={isDeleting}
+                                  onClick={() => setPendingDeleteId(null)}
+                                  className="px-2.5 py-1 text-[11px] font-semibold text-[#4B5D52] bg-[#E2E7E0] rounded cursor-pointer"
+                                >
+                                  Hủy
+                                </button>
+                              </>
+                            ) : (
+                              <button
+                                type="button"
+                                data-testid={`leaderboard-delete-${item.id}`}
+                                onClick={() => setPendingDeleteId(item.id)}
+                                className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold text-[#B91C1C] bg-[#FEF2F2] rounded hover:bg-[#FEE2E2] cursor-pointer"
+                              >
+                                <Trash2 className="w-3 h-3" />
+                                Xóa
+                              </button>
+                            )}
+                          </div>
+                        )}
                       </li>
                     );
                   })}
                 </ul>
               </div>
             </div>
-          </>
+          </div>
         )}
       </div>
     </section>

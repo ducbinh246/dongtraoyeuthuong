@@ -8,6 +8,8 @@ import {
   clampCertificateStyleOptions,
   computeCampaignStats,
   DEFAULT_CERTIFICATE_STYLE,
+  formatCertificateClassLine,
+  formatCertificateMsvLine,
   formatStudentFacultyLabel,
   formatVietnameseDate,
   formatVnd,
@@ -127,14 +129,21 @@ test('Admin RBAC authorizes bootstrapped super-admin, delegated emails, and prot
 });
 
 
-test('SEED_CONTRIBUTIONS starts empty awaiting real campaign updates', () => {
-  assert.equal(SEED_CONTRIBUTIONS.length, 0);
-  const emptyStats = computeCampaignStats(SEED_CONTRIBUTIONS, 35_000_000);
-  assert.equal(emptyStats.raisedAmount, 0);
-  assert.equal(emptyStats.donorCount, 0);
-  assert.equal(emptyStats.orderCount, 0);
-  assert.equal(emptyStats.percentComplete, 0);
-  assert.equal(emptyStats.mealsCount, 0);
+test('SEED_CONTRIBUTIONS always includes Lê Đức Bình (71731011106) with 60,000 VND for lookup and leaderboard', () => {
+  assert.equal(SEED_CONTRIBUTIONS.length, 1);
+  const stats = computeCampaignStats(SEED_CONTRIBUTIONS, 35_000_000);
+  assert.equal(stats.raisedAmount, 60_000);
+  assert.equal(stats.donorCount, 1);
+  assert.equal(stats.orderCount, 0);
+  assert.equal(stats.mealsCount, 2);
+
+  const lookup = lookupCertificateByStudentId('71731011106', SEED_STUDENTS, SEED_CONTRIBUTIONS);
+  assert.equal(lookup.isEligible, true);
+  assert.equal(lookup.totalAmount, 60_000);
+  assert.equal(lookup.matchedStudent?.fullName, 'Lê Đức Bình');
+  assert.equal(lookup.matchedStudent?.className, 'KTNNL17A');
+  assert.equal(lookup.certificateRecord?.donorName, 'Lê Đức Bình');
+  assert.equal(lookup.certificateRecord?.amount, 60_000);
 });
 
 test('SEED_STUDENTS contains real K17 Khoa Kinh tế student IDs across classes', () => {
@@ -522,4 +531,14 @@ test('validateAuthFormInput validates registration, sign-in, and password reset 
   assert.ok(dupErr.message.includes('đã có tài khoản'));
 });
 
-
+test('formatCertificateClassLine and formatCertificateMsvLine match new A4 certificate template', () => {
+  assert.equal(DEFAULT_CERTIFICATE_STYLE.fontPreset, 'script-gold');
+  assert.equal(formatCertificateClassLine('KTĐT17A', 'Khoa Kinh tế'), 'LỚP: KTĐT17A');
+  assert.equal(formatCertificateClassLine('lớp: ktđt17a', 'Khoa Kinh tế'), 'LỚP: KTĐT17A');
+  assert.equal(formatCertificateClassLine('', 'Khoa Kinh tế'), 'KHOA KINH TẾ');
+  assert.equal(formatCertificateClassLine('Khoa Kinh tế', 'Khoa Kinh tế'), 'KHOA KINH TẾ');
+  assert.equal(formatCertificateMsvLine('71731011001'), 'MSV: 71731011001');
+  assert.equal(formatCertificateMsvLine('msv:71731011001'), 'MSV:71731011001');
+  assert.equal(formatCertificateMsvLine(''), 'NHÀ HẢO TÂM');
+  assert.equal(formatCertificateMsvLine('Khách ủng hộ'), 'NHÀ HẢO TÂM');
+});

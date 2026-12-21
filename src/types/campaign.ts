@@ -13,7 +13,7 @@ export interface CertificateConfig {
   updatedAtIso?: string;
 }
 
-export type CertificateFontPreset = 'serif-crisp' | 'serif-classic' | 'sans-bold';
+export type CertificateFontPreset = 'script-gold' | 'serif-crisp' | 'serif-classic' | 'sans-bold';
 
 export type CertificateTextAlign = 'left' | 'center' | 'right';
 

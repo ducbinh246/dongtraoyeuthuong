@@ -3,7 +3,6 @@ import * as XLSX from 'xlsx';
 import { motion } from 'motion/react';
 import {
   Award,
-  Camera,
   Check,
   Download,
   FileSpreadsheet,
@@ -39,8 +38,6 @@ import type {
   ContributionRecord,
   ParsedDirectBuyerRow,
   PaymentQrConfig,
-  ProofCategory,
-  ProofPhotoRecord,
   StudentRecord,
 } from '../types/campaign';
 import {
@@ -59,12 +56,11 @@ import {
   parseDirectBuyersText,
   parseStudentDirectoryText,
 } from '../utils/campaignLogic';
-import { processProofImageFile, processSignatureImageFile } from '../utils/certificateCanvas';
+import { processSignatureImageFile } from '../utils/certificateCanvas';
 import { fetchStudentFromCloudByMssv, processPaymentQrImageFile } from '../services/campaignStore';
 import { AuthFormPanel } from './AuthFormPanel';
-import { PROOF_CATEGORY_LABELS } from './ProofGallerySection';
 
-export type AdminSubTab = 'lookup' | 'direct_sale' | 'proofs' | 'qr_cert' | 'admins_students';
+export type AdminSubTab = 'lookup' | 'direct_sale' | 'qr_cert' | 'admins_students';
 
 interface AdminPortalSectionProps {
   activeSubTab: AdminSubTab;
@@ -109,16 +105,7 @@ interface AdminPortalSectionProps {
   onBatchImportDirectBuyers: (
     rows: ParsedDirectBuyerRow[],
   ) => Promise<{ savedRecords: ContributionRecord[]; count: number; syncedToCloud: boolean }>;
-  proofPhotos: ProofPhotoRecord[];
-  onCreateProofPhoto: (input: {
-    title: string;
-    caption: string;
-    category: ProofCategory;
-    dateLabel: string;
-    amountLabel: string;
-    imageDataUrl: string;
-  }) => Promise<{ savedRecord: ProofPhotoRecord; syncedToCloud: boolean }>;
-  onDeleteProofPhoto: (proof: ProofPhotoRecord) => Promise<{ syncedToCloud: boolean }>;
+  onDeleteContribution: (contribution: ContributionRecord) => Promise<void>;
 }
 
 const SAMPLE_CSV = [
@@ -168,9 +155,7 @@ export function AdminPortalSection({
   onRevokeAdmin,
   onRecordDirectPurchase,
   onBatchImportDirectBuyers,
-  proofPhotos,
-  onCreateProofPhoto,
-  onDeleteProofPhoto,
+  onDeleteContribution,
 }: AdminPortalSectionProps) {
   // Sub-tab 1: Admin Order & Student Lookup state
   const [queryText, setQueryText] = useState('');
@@ -202,23 +187,11 @@ export function AdminPortalSection({
   const [batchImportError, setBatchImportError] = useState<string | null>(null);
   const [batchImportNotice, setBatchImportNotice] = useState<string | null>(null);
 
-  // Sub-tab Proofs: Proof photo upload & management state
-  const [proofTitle, setProofTitle] = useState('');
-  const [proofCategory, setProofCategory] = useState<ProofCategory>('finance');
-  const [proofDateLabel, setProofDateLabel] = useState(() => {
-    const now = new Date();
-    const d = String(now.getDate()).padStart(2, '0');
-    const m = String(now.getMonth() + 1).padStart(2, '0');
-    return `${d}/${m}/${now.getFullYear()}`;
-  });
-  const [proofAmountLabel, setProofAmountLabel] = useState('');
-  const [proofCaption, setProofCaption] = useState('');
-  const [proofImageDataUrl, setProofImageDataUrl] = useState('');
-  const [proofFileName, setProofFileName] = useState('');
-  const [savingProof, setSavingProof] = useState(false);
-  const [proofError, setProofError] = useState<string | null>(null);
-  const [proofNotice, setProofNotice] = useState<string | null>(null);
-  const [pendingDeleteProofId, setPendingDeleteProofId] = useState<string | null>(null);
+  // Admin deletion state for contributions
+  const [pendingDeleteContribId, setPendingDeleteContribId] = useState<string | null>(null);
+  const [deletingContribId, setDeletingContribId] = useState<string | null>(null);
+  const [contribActionError, setContribActionError] = useState<string | null>(null);
+  const [contribActionNotice, setContribActionNotice] = useState<string | null>(null);
 
   // Sub-tab: Payment QR + Certificate Signature state
   const [draftQrDataUrl, setDraftQrDataUrl] = useState(paymentQrConfig.qrImageDataUrl);
@@ -481,85 +454,22 @@ export function AdminPortalSection({
     }
   };
 
-  const handleProofFileSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    setProofError(null);
-    setProofNotice(null);
+  const handleConfirmDeleteContribution = async (record: ContributionRecord) => {
+    setContribActionError(null);
+    setContribActionNotice(null);
+    setDeletingContribId(record.id);
     try {
-      const compressed = await processProofImageFile(file);
-      setProofImageDataUrl(compressed);
-      setProofFileName(file.name);
-      if (!proofTitle.trim()) {
-        const cleanFileTitle = file.name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').trim();
-        if (cleanFileTitle.length >= 2) {
-          setProofTitle(cleanFileTitle.slice(0, 100));
-        }
-      }
-    } catch (err) {
-      setProofError(
-        err instanceof Error
-          ? err.message
-          : 'Không thể xử lý ảnh minh chứng. Vui lòng chọn ảnh PNG/JPG hợp lệ.',
-      );
-    } finally {
-      e.target.value = '';
-    }
-  };
-
-  const handleCreateProofSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setProofError(null);
-    setProofNotice(null);
-
-    if (proofTitle.trim().length < 2) {
-      setProofError('Vui lòng nhập tiêu đề ảnh minh chứng (tối thiểu 2 ký tự).');
-      return;
-    }
-    if (!proofImageDataUrl) {
-      setProofError('Vui lòng chọn tệp ảnh minh chứng trước khi đăng tải.');
-      return;
-    }
-
-    setSavingProof(true);
-    try {
-      const res = await onCreateProofPhoto({
-        title: proofTitle,
-        caption: proofCaption,
-        category: proofCategory,
-        dateLabel: proofDateLabel,
-        amountLabel: proofAmountLabel,
-        imageDataUrl: proofImageDataUrl,
-      });
-      setProofTitle('');
-      setProofAmountLabel('');
-      setProofCaption('');
-      setProofImageDataUrl('');
-      setProofFileName('');
-      setProofNotice(
-        `Đã đăng tải ảnh minh chứng "${res.savedRecord.title}" (${
-          res.syncedToCloud ? 'đồng bộ Firebase công khai' : 'đã lưu cục bộ'
-        }).`,
+      await onDeleteContribution(record);
+      setPendingDeleteContribId(null);
+      setContribActionNotice(
+        `Đã xóa lượt đóng góp của "${record.donorName}" (${record.pickupCode}) khỏi danh sách.`,
       );
     } catch (err) {
-      setProofError(err instanceof Error ? err.message : 'Không thể tải lên ảnh minh chứng.');
+      setContribActionError(
+        err instanceof Error ? err.message : 'Không thể xóa lượt đóng góp. Vui lòng thử lại.',
+      );
     } finally {
-      setSavingProof(false);
-    }
-  };
-
-  const handleConfirmDeleteProof = async (proof: ProofPhotoRecord) => {
-    setProofError(null);
-    setProofNotice(null);
-    setSavingProof(true);
-    try {
-      await onDeleteProofPhoto(proof);
-      setPendingDeleteProofId(null);
-      setProofNotice(`Đã xóa ảnh minh chứng "${proof.title}".`);
-    } catch (err) {
-      setProofError(err instanceof Error ? err.message : 'Không thể xóa ảnh minh chứng.');
-    } finally {
-      setSavingProof(false);
+      setDeletingContribId(null);
     }
   };
 
@@ -770,9 +680,9 @@ export function AdminPortalSection({
               Chế độ Người dùng & Cổng Quản trị viên
             </h2>
             <p className="text-sm sm:text-base text-white/85 max-w-2xl leading-relaxed">
-              Chức năng tra cứu đóng góp, ghi nhận MSV trực tiếp, quản lý ảnh minh chứng và phân
-              quyền quản trị viên được bảo vệ nghiêm ngặt — chỉ dành riêng cho tài khoản Quản trị
-              viên được ủy quyền.
+              Danh sách tên người đóng góp, chức năng tra cứu đối chiếu, ghi nhận MSV trực tiếp, xóa
+              bản ghi và phân quyền quản trị viên được bảo vệ nghiêm ngặt — chỉ dành riêng cho tài
+              khoản Quản trị viên được ủy quyền.
             </p>
           </div>
         </div>
@@ -800,7 +710,7 @@ export function AdminPortalSection({
               <ul className="space-y-2 text-sm text-[#37463D]">
                 <li className="flex items-start gap-2">
                   <Check className="w-4 h-4 text-[#0F6A4A] shrink-0 mt-0.5" />
-                  <span>Xem hành trình thiện nguyện, ảnh minh chứng &amp; nghe nhạc chiến dịch</span>
+                  <span>Xem hành trình thiện nguyện &amp; nghe nhạc chiến dịch</span>
                 </li>
                 <li className="flex items-start gap-2">
                   <Check className="w-4 h-4 text-[#0F6A4A] shrink-0 mt-0.5" />
@@ -841,7 +751,7 @@ export function AdminPortalSection({
                 </li>
                 <li className="flex items-start gap-2">
                   <Check className="w-4 h-4 text-[#FACC15] shrink-0 mt-0.5" />
-                  <span>Đăng tải ảnh minh chứng sao kê và hoạt động trao quà thiện nguyện</span>
+                  <span>Xem danh sách tên người đóng góp &amp; xóa người khỏi danh sách ủng hộ</span>
                 </li>
                 <li className="flex items-start gap-2">
                   <Check className="w-4 h-4 text-[#FACC15] shrink-0 mt-0.5" />
@@ -930,8 +840,9 @@ export function AdminPortalSection({
               Trung tâm Quản trị {CAMPAIGN_NAME}
             </h2>
             <p className="text-sm text-white/80 max-w-2xl">
-              Toàn quyền ghi nhận &amp; tra cứu đóng góp theo MSV, quản lý ảnh minh chứng, cập nhật
-              mã QR thanh toán, chữ ký chứng nhận và chỉ định / hủy bỏ tư cách quản trị viên.
+              Toàn quyền xem danh sách tên người đóng góp, ghi nhận &amp; tra cứu theo MSV, xóa bản
+              ghi không hợp lệ, cập nhật mã QR thanh toán, chữ ký chứng nhận và chỉ định / hủy bỏ
+              tư cách quản trị viên.
             </p>
           </div>
 
@@ -969,12 +880,8 @@ export function AdminPortalSection({
                 label: 'Ghi nhận trực tiếp & Nhập file (MSV)',
               },
               {
-                id: 'proofs',
-                label: `Ảnh minh chứng (${proofPhotos.length})`,
-              },
-              {
                 id: 'lookup',
-                label: `Tra cứu đóng góp (${contributions.length})`,
+                label: `Danh sách & Tra cứu (${contributions.length})`,
               },
               {
                 id: 'qr_cert',
@@ -1539,299 +1446,6 @@ export function AdminPortalSection({
           </div>
         )}
 
-        {/* SUB-TAB PROOFS: UPLOAD & MANAGE PUBLIC CAMPAIGN PROOF PHOTOS */}
-        {activeSubTab === 'proofs' && (
-          <div data-testid="admin-proofs-panel" className="space-y-8">
-            {/* Upload Proof Photo Card */}
-            <form
-              onSubmit={(e) => void handleCreateProofSubmit(e)}
-              className="bg-white border border-[#E2E7E0] rounded-2xl p-6 sm:p-8 space-y-6"
-            >
-              <div className="pb-4 border-b border-[#E2E7E0]">
-                <p className="text-xs font-bold uppercase tracking-wider text-[#0F6A4A] mb-1 inline-flex items-center gap-1.5">
-                  <Camera className="w-4 h-4" />
-                  Minh bạch chiến dịch · Hiển thị công khai trên Trang chủ
-                </p>
-                <h3 className="font-display text-2xl font-bold text-[#15221B]">
-                  Tải ảnh minh chứng chiến dịch
-                </h3>
-                <p className="text-xs sm:text-sm text-[#4B5D52] mt-1">
-                  Đăng tải ảnh chụp sao kê ngân hàng, hóa đơn mua quà, hoạt động gian hàng hoặc
-                  khoảnh khắc trao quà cho các em nhỏ vùng cao. Hệ thống tự động nén tối ưu để
-                  tải nhanh và đồng bộ tức thì.
-                </p>
-              </div>
-
-              <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-                {/* Image Picker & Preview */}
-                <div className="lg:col-span-5 bg-[#F9FAF8] border border-dashed border-[#C7D4C5] rounded-xl p-5 flex flex-col items-center justify-center min-h-[240px] text-center space-y-3">
-                  {proofImageDataUrl ? (
-                    <>
-                      <img
-                        data-testid="admin-proof-preview"
-                        src={proofImageDataUrl}
-                        alt="Xem trước ảnh minh chứng"
-                        className="max-h-52 w-full rounded-lg object-cover border border-[#E2E7E0]"
-                      />
-                      <p className="text-[11px] font-semibold text-[#0F6A4A] truncate max-w-full">
-                        Đã sẵn sàng đăng tải ({proofFileName || 'ảnh đã chọn'})
-                      </p>
-                    </>
-                  ) : (
-                    <div className="space-y-1.5">
-                      <Camera className="w-10 h-10 text-[#0F6A4A] mx-auto opacity-75" />
-                      <p className="text-sm font-semibold text-[#15221B]">Chưa chọn ảnh minh chứng</p>
-                      <p className="text-xs text-[#5E7065]">
-                        Hỗ trợ ảnh JPG, PNG, WebP (tự nén gọn nhẹ, giữ sắc nét).
-                      </p>
-                    </div>
-                  )}
-
-                  <div className="flex flex-wrap items-center justify-center gap-2">
-                    <label className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-white bg-[#0F6A4A] rounded-lg hover:bg-[#0B5339] cursor-pointer">
-                      <Upload className="w-3.5 h-3.5" />
-                      {proofImageDataUrl ? 'Đổi ảnh khác' : 'Chọn ảnh minh chứng'}
-                      <input
-                        data-testid="proof-file-input"
-                        type="file"
-                        accept="image/png,image/jpeg,image/webp"
-                        onChange={(e) => void handleProofFileSelected(e)}
-                        className="sr-only"
-                      />
-                    </label>
-                    {proofImageDataUrl && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setProofImageDataUrl('');
-                          setProofFileName('');
-                        }}
-                        className="px-3 py-2 text-xs font-semibold text-[#B91C1C] bg-[#FEF2F2] rounded-lg hover:bg-[#FEE2E2] cursor-pointer"
-                      >
-                        Bỏ ảnh
-                      </button>
-                    )}
-                  </div>
-                </div>
-
-                {/* Metadata Fields */}
-                <div className="lg:col-span-7 space-y-4">
-                  <div>
-                    <label
-                      htmlFor="proof-title-input"
-                      className="block text-xs font-semibold text-[#15221B] mb-1.5"
-                    >
-                      Tiêu đề ảnh minh chứng *
-                    </label>
-                    <input
-                      id="proof-title-input"
-                      data-testid="proof-title-input"
-                      type="text"
-                      value={proofTitle}
-                      onChange={(e) => setProofTitle(e.target.value)}
-                      placeholder="VD: Sao kê đợt 1 chuyển khoản quỹ Đông trao yêu thương"
-                      className="w-full px-3.5 py-2.5 text-sm bg-white border border-[#D4DCD2] rounded-lg focus:outline-none focus:border-[#0F6A4A]"
-                    />
-                  </div>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                    <div>
-                      <label
-                        htmlFor="proof-category-select"
-                        className="block text-xs font-semibold text-[#15221B] mb-1.5"
-                      >
-                        Phân loại
-                      </label>
-                      <select
-                        id="proof-category-select"
-                        value={proofCategory}
-                        onChange={(e) => setProofCategory(e.target.value as ProofCategory)}
-                        className="w-full px-3 py-2.5 text-xs bg-white border border-[#D4DCD2] rounded-lg focus:outline-none focus:border-[#0F6A4A]"
-                      >
-                        <option value="finance">{PROOF_CATEGORY_LABELS.finance}</option>
-                        <option value="handover">{PROOF_CATEGORY_LABELS.handover}</option>
-                        <option value="booth">{PROOF_CATEGORY_LABELS.booth}</option>
-                        <option value="other">{PROOF_CATEGORY_LABELS.other}</option>
-                      </select>
-                    </div>
-
-                    <div>
-                      <label
-                        htmlFor="proof-date-input"
-                        className="block text-xs font-semibold text-[#15221B] mb-1.5"
-                      >
-                        Ngày ghi nhận
-                      </label>
-                      <input
-                        id="proof-date-input"
-                        type="text"
-                        value={proofDateLabel}
-                        onChange={(e) => setProofDateLabel(e.target.value)}
-                        placeholder="15/12/2026"
-                        className="w-full px-3 py-2.5 text-xs bg-white border border-[#D4DCD2] rounded-lg focus:outline-none focus:border-[#0F6A4A]"
-                      />
-                    </div>
-
-                    <div>
-                      <label
-                        htmlFor="proof-amount-input"
-                        className="block text-xs font-semibold text-[#15221B] mb-1.5"
-                      >
-                        Giá trị / Quy mô (tùy chọn)
-                      </label>
-                      <input
-                        id="proof-amount-input"
-                        type="text"
-                        value={proofAmountLabel}
-                        onChange={(e) => setProofAmountLabel(e.target.value)}
-                        placeholder="VD: 5.500.000 đ / 50 suất"
-                        className="w-full px-3 py-2.5 text-xs bg-white border border-[#D4DCD2] rounded-lg focus:outline-none focus:border-[#0F6A4A]"
-                      />
-                    </div>
-                  </div>
-
-                  <div>
-                    <label
-                      htmlFor="proof-caption-input"
-                      className="block text-xs font-semibold text-[#15221B] mb-1.5"
-                    >
-                      Mô tả chi tiết / Ghi chú minh bạch
-                    </label>
-                    <textarea
-                      id="proof-caption-input"
-                      data-testid="proof-caption-input"
-                      rows={3}
-                      value={proofCaption}
-                      onChange={(e) => setProofCaption(e.target.value)}
-                      placeholder="Ghi rõ nội dung giao dịch, đợt mua hàng hoặc địa điểm trao quà..."
-                      className="w-full px-3.5 py-2.5 text-sm bg-white border border-[#D4DCD2] rounded-lg focus:outline-none focus:border-[#0F6A4A]"
-                    />
-                  </div>
-
-                  {proofError && (
-                    <p
-                      role="alert"
-                      className="text-xs font-semibold text-[#B91C1C] bg-[#FEF2F2] border border-[#FECACA] rounded-lg px-3.5 py-2.5"
-                    >
-                      {proofError}
-                    </p>
-                  )}
-
-                  {proofNotice && (
-                    <p
-                      role="status"
-                      data-testid="proof-upload-success"
-                      className="text-xs font-semibold text-[#0F6A4A] bg-[#EDF5F0] border border-[#9FD5B9] rounded-lg px-3.5 py-2.5"
-                    >
-                      {proofNotice}
-                    </p>
-                  )}
-
-                  <button
-                    type="submit"
-                    data-testid="submit-proof-btn"
-                    disabled={savingProof}
-                    className="inline-flex items-center gap-2 px-6 py-3 text-sm font-bold text-white bg-[#0F6A4A] rounded-xl hover:bg-[#0B5339] disabled:opacity-60 transition-colors cursor-pointer"
-                  >
-                    <Upload className="w-4 h-4" />
-                    {savingProof ? 'Đang đăng tải...' : 'Đăng tải ảnh minh chứng công khai'}
-                  </button>
-                </div>
-              </div>
-            </form>
-
-            {/* Uploaded Proof Photos Management Grid */}
-            <div className="bg-white border border-[#E2E7E0] rounded-2xl p-6 sm:p-8 space-y-5">
-              <div className="flex items-center justify-between gap-4">
-                <div>
-                  <h3 className="font-display text-xl sm:text-2xl font-bold text-[#15221B]">
-                    Danh sách ảnh minh chứng đã đăng ({proofPhotos.length})
-                  </h3>
-                  <p className="text-xs text-[#4B5D52] mt-0.5">
-                    Mọi ảnh dưới đây đang hiển thị công khai tại mục Ảnh minh chứng ở Trang chủ.
-                  </p>
-                </div>
-              </div>
-
-              {proofPhotos.length === 0 ? (
-                <p className="text-xs sm:text-sm text-[#5E7065] bg-[#F9FAF8] border border-[#E2E7E0] rounded-xl p-6 text-center">
-                  Chưa có ảnh minh chứng nào. Hãy chọn ảnh ở khung phía trên để đăng tải.
-                </p>
-              ) : (
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
-                  {proofPhotos.map((proof) => {
-                    const isConfirmingDelete = pendingDeleteProofId === proof.id;
-                    return (
-                      <div
-                        key={proof.id}
-                        className="border border-[#E2E7E0] rounded-xl overflow-hidden bg-[#F9FAF8] flex flex-col"
-                      >
-                        <div className="relative aspect-[4/3] bg-[#EDF2ED]">
-                          <img
-                            src={proof.imageDataUrl}
-                            alt={proof.title}
-                            className="w-full h-full object-cover"
-                          />
-                          <span className="absolute top-2.5 left-2.5 px-2 py-0.5 text-[11px] font-semibold bg-white/95 text-[#0F6A4A] rounded">
-                            {PROOF_CATEGORY_LABELS[proof.category]}
-                          </span>
-                        </div>
-                        <div className="p-4 flex flex-col flex-1 space-y-1.5">
-                          <div className="flex items-center justify-between text-[11px] text-[#5E7065]">
-                            <span>{proof.dateLabel || '—'}</span>
-                            {proof.amountLabel && (
-                              <span className="font-mono font-bold text-[#0F6A4A]">
-                                {proof.amountLabel}
-                              </span>
-                            )}
-                          </div>
-                          <p className="font-bold text-sm text-[#15221B]">{proof.title}</p>
-                          {proof.caption && (
-                            <p className="text-xs text-[#4B5D52] line-clamp-2 flex-1">
-                              {proof.caption}
-                            </p>
-                          )}
-
-                          <div className="pt-2.5 flex items-center justify-end gap-2">
-                            {isConfirmingDelete ? (
-                              <>
-                                <button
-                                  type="button"
-                                  disabled={savingProof}
-                                  onClick={() => void handleConfirmDeleteProof(proof)}
-                                  className="px-2.5 py-1 text-xs font-semibold text-white bg-[#B91C1C] rounded hover:bg-[#991B1B] cursor-pointer"
-                                >
-                                  Xác nhận xóa
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => setPendingDeleteProofId(null)}
-                                  className="px-2.5 py-1 text-xs font-semibold text-[#4B5D52] bg-[#E2E7E0] rounded cursor-pointer"
-                                >
-                                  Thôi
-                                </button>
-                              </>
-                            ) : (
-                              <button
-                                type="button"
-                                onClick={() => setPendingDeleteProofId(proof.id)}
-                                className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold text-[#B91C1C] bg-[#FEF2F2] rounded hover:bg-[#FEE2E2] cursor-pointer"
-                              >
-                                <Trash2 className="w-3.5 h-3.5" />
-                                Xóa ảnh
-                              </button>
-                            )}
-                          </div>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
-          </div>
-        )}
-
         {/* SUB-TAB 1: STRICTLY ADMIN-ONLY ORDER & STUDENT LOOKUP */}
         {activeSubTab === 'lookup' && (
           <div className="bg-white border border-[#E2E7E0] rounded-2xl p-6 sm:p-8 space-y-6">
@@ -2010,6 +1624,38 @@ export function AdminPortalSection({
                                 Xác nhận đã giao hàng
                               </button>
                             )}
+
+                            {pendingDeleteContribId === order.id ? (
+                              <>
+                                <button
+                                  type="button"
+                                  disabled={deletingContribId === order.id}
+                                  data-testid={`admin-confirm-delete-${order.id}`}
+                                  onClick={() => void handleConfirmDeleteContribution(order)}
+                                  className="px-3 py-2 text-xs font-semibold text-white bg-[#B91C1C] rounded-lg hover:bg-[#991B1B] disabled:opacity-60 cursor-pointer"
+                                >
+                                  {deletingContribId === order.id ? 'Đang xóa...' : 'Xác nhận xóa'}
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={deletingContribId === order.id}
+                                  onClick={() => setPendingDeleteContribId(null)}
+                                  className="px-3 py-2 text-xs font-semibold text-[#4B5D52] bg-[#E2E7E0] rounded-lg cursor-pointer"
+                                >
+                                  Hủy
+                                </button>
+                              </>
+                            ) : (
+                              <button
+                                type="button"
+                                data-testid={`admin-delete-lookup-${order.id}`}
+                                onClick={() => setPendingDeleteContribId(order.id)}
+                                className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-[#B91C1C] bg-[#FEF2F2] border border-[#FECACA] rounded-lg hover:bg-[#FEE2E2] cursor-pointer"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                                Xóa
+                              </button>
+                            )}
                           </div>
                         </div>
                       );
@@ -2021,49 +1667,112 @@ export function AdminPortalSection({
 
             {/* Recent Orders Queue for Quick Admin Verification */}
             <div className="pt-5 border-t border-[#E2E7E0] space-y-3">
-              <h3 className="text-sm font-bold text-[#15221B]">
-                Danh sách đóng góp gần nhất ({contributions.length})
-              </h3>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="text-sm font-bold text-[#15221B]">
+                  Danh sách đóng góp gần nhất ({contributions.length})
+                </h3>
+                <span className="text-[11px] text-[#5E7065]">
+                  Chỉ Quản trị viên xem được họ tên &amp; có quyền xóa khỏi danh sách
+                </span>
+              </div>
+
+              {contribActionError && (
+                <p
+                  role="alert"
+                  className="text-xs font-semibold text-[#B91C1C] bg-[#FEF2F2] border border-[#FECACA] rounded-lg px-4 py-2.5"
+                >
+                  {contribActionError}
+                </p>
+              )}
+
+              {contribActionNotice && (
+                <p
+                  role="status"
+                  data-testid="admin-contrib-delete-notice"
+                  className="text-xs font-semibold text-[#0F6A4A] bg-[#EDF5F0] border border-[#9FD5B9] rounded-lg px-4 py-2.5"
+                >
+                  {contribActionNotice}
+                </p>
+              )}
+
               {contributions.length === 0 ? (
                 <p className="text-xs text-[#5E7065] bg-[#F9FAF8] border border-[#E2E7E0] rounded-xl p-5 text-center">
                   Chưa có khoản đóng góp nào được ghi nhận. Khi người dùng ủng hộ trực tiếp hoặc ban
                   tổ chức ghi nhận MSV, danh sách đối chiếu sẽ tự động xuất hiện tại đây.
                 </p>
               ) : (
-                <div className="divide-y divide-[#EDF2ED] border border-[#E2E7E0] rounded-xl overflow-hidden">
-                  {contributions.slice(0, 15).map((order) => (
-                    <div
-                      key={order.id}
-                      className="p-4 bg-white flex flex-col md:flex-row md:items-center justify-between gap-3 text-xs"
-                    >
-                      <div className="min-w-0 space-y-0.5">
-                        <p className="font-semibold text-[#15221B]">
-                          <span className="font-mono text-[#0F6A4A]">{order.pickupCode}</span> ·{' '}
-                          {order.donorName}
-                          {order.studentId ? ` (MSV ${order.studentId})` : ''}
-                        </p>
-                        <p className="text-[#4B5D52] truncate">{order.itemsSummary}</p>
-                      </div>
-                      <div className="flex flex-wrap items-center gap-2 shrink-0">
-                        <span className="font-mono font-bold text-[#0F6A4A] tabular-nums">
-                          {formatVnd(order.amount)}
-                        </span>
-                        {order.pickupStatus === 'paid_waiting_pickup' ? (
-                          <button
-                            type="button"
-                            onClick={() => void onMarkPickedUp(order)}
-                            className="px-3 py-1.5 font-semibold text-white bg-[#0F6A4A] rounded-md hover:bg-[#0B5339] cursor-pointer"
-                          >
-                            Giao hàng
-                          </button>
-                        ) : (
-                          <span className="px-2.5 py-1 rounded-md bg-[#EDF5F0] text-[#0F6A4A] font-semibold">
-                            {order.pickupStatus === 'picked_up' ? 'Đã giao' : 'Ủng hộ trực tiếp'}
+                <div
+                  data-testid="admin-recent-contributions-list"
+                  className="divide-y divide-[#EDF2ED] border border-[#E2E7E0] rounded-xl overflow-hidden"
+                >
+                  {contributions.slice(0, 50).map((order) => {
+                    const isConfirming = pendingDeleteContribId === order.id;
+                    const isDeleting = deletingContribId === order.id;
+                    return (
+                      <div
+                        key={order.id}
+                        className="p-4 bg-white flex flex-col md:flex-row md:items-center justify-between gap-3 text-xs"
+                      >
+                        <div className="min-w-0 space-y-0.5">
+                          <p className="font-semibold text-[#15221B]">
+                            <span className="font-mono text-[#0F6A4A]">{order.pickupCode}</span> ·{' '}
+                            {order.donorName}
+                            {order.studentId ? ` (MSV ${order.studentId})` : ''}
+                          </p>
+                          <p className="text-[#4B5D52] truncate">{order.itemsSummary}</p>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-2 shrink-0">
+                          <span className="font-mono font-bold text-[#0F6A4A] tabular-nums">
+                            {formatVnd(order.amount)}
                           </span>
-                        )}
+                          {order.pickupStatus === 'paid_waiting_pickup' ? (
+                            <button
+                              type="button"
+                              onClick={() => void onMarkPickedUp(order)}
+                              className="px-3 py-1.5 font-semibold text-white bg-[#0F6A4A] rounded-md hover:bg-[#0B5339] cursor-pointer"
+                            >
+                              Giao hàng
+                            </button>
+                          ) : (
+                            <span className="px-2.5 py-1 rounded-md bg-[#EDF5F0] text-[#0F6A4A] font-semibold">
+                              {order.pickupStatus === 'picked_up' ? 'Đã giao' : 'Ủng hộ trực tiếp'}
+                            </span>
+                          )}
+                          {isConfirming ? (
+                            <>
+                              <button
+                                type="button"
+                                disabled={isDeleting}
+                                data-testid={`admin-confirm-delete-${order.id}`}
+                                onClick={() => void handleConfirmDeleteContribution(order)}
+                                className="px-2.5 py-1.5 font-semibold text-white bg-[#B91C1C] rounded-md hover:bg-[#991B1B] disabled:opacity-60 cursor-pointer"
+                              >
+                                {isDeleting ? 'Đang xóa...' : 'Xác nhận xóa'}
+                              </button>
+                              <button
+                                type="button"
+                                disabled={isDeleting}
+                                onClick={() => setPendingDeleteContribId(null)}
+                                className="px-2.5 py-1.5 font-semibold text-[#4B5D52] bg-[#E2E7E0] rounded-md cursor-pointer"
+                              >
+                                Hủy
+                              </button>
+                            </>
+                          ) : (
+                            <button
+                              type="button"
+                              data-testid={`admin-delete-${order.id}`}
+                              onClick={() => setPendingDeleteContribId(order.id)}
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 font-semibold text-[#B91C1C] bg-[#FEF2F2] border border-[#FECACA] rounded-md hover:bg-[#FEE2E2] cursor-pointer"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                              Xóa
+                            </button>
+                          )}
+                        </div>
                       </div>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               )}
             </div>

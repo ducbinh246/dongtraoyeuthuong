@@ -780,7 +780,7 @@ export function parseDirectBuyersText(
 }
 
 export const DEFAULT_CERTIFICATE_STYLE: CertificateStyleOptions = {
-  fontPreset: 'serif-crisp',
+  fontPreset: 'script-gold',
   nameScale: 1,
   nameAlign: 'center',
   nameOffsetX: 0,
@@ -799,7 +799,7 @@ function clampNumber(value: unknown, min: number, max: number, fallback: number)
 export function clampCertificateStyleOptions(
   raw?: Partial<CertificateStyleOptions> | null,
 ): CertificateStyleOptions {
-  const validFonts: CertificateFontPreset[] = ['serif-crisp', 'serif-classic', 'sans-bold'];
+  const validFonts: CertificateFontPreset[] = ['script-gold', 'serif-crisp', 'serif-classic', 'sans-bold'];
   const validAligns: CertificateTextAlign[] = ['left', 'center', 'right'];
 
   const fontPreset =
@@ -836,6 +836,31 @@ export function formatStudentFacultyLabel(
   if (mode === 'class-only') return cls || fac;
   if (mode === 'faculty-only') return fac || cls;
   return [cls, fac].filter(Boolean).join(' · ');
+}
+
+export function formatCertificateClassLine(rawClassOrFaculty: string, fallbackFaculty: string): string {
+  const trimmed = rawClassOrFaculty.trim() || fallbackFaculty.trim();
+  if (!trimmed) return '';
+  const upper = trimmed.toUpperCase();
+  if (upper.startsWith('LỚP:') || upper.startsWith('LOP:')) {
+    return upper.replace(/^LOP:/, 'LỚP:');
+  }
+  if (upper.startsWith('KHOA ') || upper.startsWith('VIỆN ') || upper.startsWith('KHOA/')) {
+    return upper;
+  }
+  return `LỚP: ${upper}`;
+}
+
+export function formatCertificateMsvLine(rawStudentId: string): string {
+  const trimmed = rawStudentId.trim();
+  if (!trimmed || trimmed.toLowerCase() === 'khách ủng hộ') {
+    return 'NHÀ HẢO TÂM';
+  }
+  const upper = trimmed.toUpperCase();
+  if (upper.startsWith('MSV:')) {
+    return upper;
+  }
+  return `MSV: ${upper}`;
 }
 
 function stripVietnameseForSearch(raw: string): string {
