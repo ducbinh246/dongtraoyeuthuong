@@ -187,11 +187,13 @@ export function AdminPortalSection({
   const [batchImportError, setBatchImportError] = useState<string | null>(null);
   const [batchImportNotice, setBatchImportNotice] = useState<string | null>(null);
 
-  // Admin deletion state for contributions
+  // Admin deletion & filtering state for contributions
   const [pendingDeleteContribId, setPendingDeleteContribId] = useState<string | null>(null);
   const [deletingContribId, setDeletingContribId] = useState<string | null>(null);
   const [contribActionError, setContribActionError] = useState<string | null>(null);
   const [contribActionNotice, setContribActionNotice] = useState<string | null>(null);
+  const [listFilterQuery, setListFilterQuery] = useState('');
+  const [showAllRecentContribs, setShowAllRecentContribs] = useState(false);
 
   // Sub-tab: Payment QR + Certificate Signature state
   const [draftQrDataUrl, setDraftQrDataUrl] = useState(paymentQrConfig.qrImageDataUrl);
@@ -1667,52 +1669,90 @@ export function AdminPortalSection({
 
             {/* Recent Orders Queue for Quick Admin Verification */}
             <div className="pt-5 border-t border-[#E2E7E0] space-y-3">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <h3 className="text-sm font-bold text-[#15221B]">
-                  Danh sách đóng góp gần nhất ({contributions.length})
-                </h3>
-                <span className="text-[11px] text-[#5E7065]">
-                  Chỉ Quản trị viên xem được họ tên &amp; có quyền xóa khỏi danh sách
-                </span>
-              </div>
+              {(() => {
+                const normalizedFilter = listFilterQuery.trim().toLowerCase();
+                const filteredList = normalizedFilter
+                  ? contributions.filter(
+                      (c) =>
+                        c.donorName.toLowerCase().includes(normalizedFilter) ||
+                        c.studentId.toLowerCase().includes(normalizedFilter) ||
+                        c.className.toLowerCase().includes(normalizedFilter) ||
+                        c.pickupCode.toLowerCase().includes(normalizedFilter) ||
+                        c.itemsSummary.toLowerCase().includes(normalizedFilter),
+                    )
+                  : contributions;
+                const totalFilteredVnd = filteredList.reduce(
+                  (sum, item) => sum + (Number(item.amount) || 0),
+                  0,
+                );
+                const visibleList = showAllRecentContribs
+                  ? filteredList
+                  : filteredList.slice(0, 40);
+                return (
+                  <>
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                      <div>
+                        <h3 className="text-sm font-bold text-[#15221B]">
+                          Danh sách đóng góp ({filteredList.length}
+                          {normalizedFilter ? ` / ${contributions.length}` : ''} lượt)
+                        </h3>
+                        <p className="text-[11px] text-[#5E7065]">
+                          Tổng số tiền:{' '}
+                          <strong className="font-mono text-[#0F6A4A]">
+                            {formatVnd(totalFilteredVnd)}
+                          </strong>{' '}
+                          · Chỉ Quản trị viên xem được họ tên &amp; có quyền xóa khỏi danh sách
+                        </p>
+                      </div>
+                      <input
+                        type="text"
+                        data-testid="admin-contrib-filter-input"
+                        value={listFilterQuery}
+                        onChange={(e) => setListFilterQuery(e.target.value)}
+                        placeholder="Lọc theo tên, MSV, lớp, ngày..."
+                        className="w-full sm:w-64 px-3 py-2 text-xs bg-white border border-[#D4DCD2] rounded-lg text-[#15221B] placeholder:text-[#7A8A80] focus:outline-none focus:border-[#0F6A4A]"
+                      />
+                    </div>
 
-              {contribActionError && (
-                <p
-                  role="alert"
-                  className="text-xs font-semibold text-[#B91C1C] bg-[#FEF2F2] border border-[#FECACA] rounded-lg px-4 py-2.5"
-                >
-                  {contribActionError}
-                </p>
-              )}
-
-              {contribActionNotice && (
-                <p
-                  role="status"
-                  data-testid="admin-contrib-delete-notice"
-                  className="text-xs font-semibold text-[#0F6A4A] bg-[#EDF5F0] border border-[#9FD5B9] rounded-lg px-4 py-2.5"
-                >
-                  {contribActionNotice}
-                </p>
-              )}
-
-              {contributions.length === 0 ? (
-                <p className="text-xs text-[#5E7065] bg-[#F9FAF8] border border-[#E2E7E0] rounded-xl p-5 text-center">
-                  Chưa có khoản đóng góp nào được ghi nhận. Khi người dùng ủng hộ trực tiếp hoặc ban
-                  tổ chức ghi nhận MSV, danh sách đối chiếu sẽ tự động xuất hiện tại đây.
-                </p>
-              ) : (
-                <div
-                  data-testid="admin-recent-contributions-list"
-                  className="divide-y divide-[#EDF2ED] border border-[#E2E7E0] rounded-xl overflow-hidden"
-                >
-                  {contributions.slice(0, 50).map((order) => {
-                    const isConfirming = pendingDeleteContribId === order.id;
-                    const isDeleting = deletingContribId === order.id;
-                    return (
-                      <div
-                        key={order.id}
-                        className="p-4 bg-white flex flex-col md:flex-row md:items-center justify-between gap-3 text-xs"
+                    {contribActionError && (
+                      <p
+                        role="alert"
+                        className="text-xs font-semibold text-[#B91C1C] bg-[#FEF2F2] border border-[#FECACA] rounded-lg px-4 py-2.5"
                       >
+                        {contribActionError}
+                      </p>
+                    )}
+
+                    {contribActionNotice && (
+                      <p
+                        role="status"
+                        data-testid="admin-contrib-delete-notice"
+                        className="text-xs font-semibold text-[#0F6A4A] bg-[#EDF5F0] border border-[#9FD5B9] rounded-lg px-4 py-2.5"
+                      >
+                        {contribActionNotice}
+                      </p>
+                    )}
+
+                    {filteredList.length === 0 ? (
+                      <p className="text-xs text-[#5E7065] bg-[#F9FAF8] border border-[#E2E7E0] rounded-xl p-5 text-center">
+                        {normalizedFilter
+                          ? `Không có lượt đóng góp nào khớp với "${listFilterQuery}".`
+                          : 'Chưa có khoản đóng góp nào được ghi nhận.'}
+                      </p>
+                    ) : (
+                      <>
+                        <div
+                          data-testid="admin-recent-contributions-list"
+                          className="divide-y divide-[#EDF2ED] border border-[#E2E7E0] rounded-xl overflow-hidden"
+                        >
+                          {visibleList.map((order) => {
+                            const isConfirming = pendingDeleteContribId === order.id;
+                            const isDeleting = deletingContribId === order.id;
+                            return (
+                              <div
+                                key={order.id}
+                                className="p-4 bg-white flex flex-col md:flex-row md:items-center justify-between gap-3 text-xs"
+                              >
                         <div className="min-w-0 space-y-0.5">
                           <p className="font-semibold text-[#15221B]">
                             <span className="font-mono text-[#0F6A4A]">{order.pickupCode}</span> ·{' '}
@@ -1773,8 +1813,26 @@ export function AdminPortalSection({
                       </div>
                     );
                   })}
-                </div>
-              )}
+                        </div>
+                        {filteredList.length > 40 && (
+                          <div className="pt-1 flex justify-center">
+                            <button
+                              type="button"
+                              data-testid="admin-toggle-all-contribs"
+                              onClick={() => setShowAllRecentContribs((prev) => !prev)}
+                              className="px-4 py-2 text-xs font-semibold text-[#0F6A4A] bg-[#EDF5F0] border border-[#B7DEC9] rounded-lg hover:bg-[#DFF0E6] transition-colors cursor-pointer"
+                            >
+                              {showAllRecentContribs
+                                ? 'Thu gọn danh sách'
+                                : `Hiển thị toàn bộ (${filteredList.length} lượt)`}
+                            </button>
+                          </div>
+                        )}
+                      </>
+                    )}
+                  </>
+                );
+              })()}
             </div>
           </div>
         )}

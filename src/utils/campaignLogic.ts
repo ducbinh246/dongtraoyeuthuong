@@ -492,27 +492,37 @@ export function validateCheckoutInput(input: CheckoutValidationInput): CheckoutV
 
 export function parseDirectBuyerAmount(raw: unknown): number {
   if (typeof raw === 'number') {
-    return Number.isFinite(raw) ? Math.round(raw) : 0;
+    if (!Number.isFinite(raw)) return 0;
+    return raw > 0 && raw < 500 && Number.isInteger(raw)
+      ? Math.round(raw * 1000)
+      : Math.round(raw);
   }
   const text = String(raw ?? '')
     .trim()
-    .toLowerCase();
+    .toLowerCase()
+    .replace(/[()[\]]/g, '');
   if (!text) return 0;
 
-  // Support shorthand like "55k" or "55.5k"
+  // Support shorthand like "55k", "55.5k", or "51k)"
   const kMatch = text.match(/^(\d+(?:[.,]\d+)?)\s*k\b/);
   if (kMatch) {
     const numeric = Number(kMatch[1].replace(',', '.'));
     return Number.isFinite(numeric) ? Math.round(numeric * 1000) : 0;
   }
 
+  const hasCurrencyUnit = /vn[dđ]|[dđ]/.test(text);
   // Strip VND labels, separators (dots/commas/spaces) and extract digits
   const digitsOnly = text
     .replace(/vn[dđ]|[dđ]/g, '')
     .replace(/[^\d-]/g, '');
   if (!digitsOnly || digitsOnly === '-') return 0;
   const parsed = Number(digitsOnly);
-  return Number.isFinite(parsed) ? Math.round(parsed) : 0;
+  if (!Number.isFinite(parsed)) return 0;
+  // Vietnamese booth spreadsheets often omit "k" for amounts like 50, 52, 63, 150 -> thousands VND
+  if (!hasCurrencyUnit && parsed >= 10 && parsed < 500 && !/[.,]/.test(text)) {
+    return Math.round(parsed * 1000);
+  }
+  return Math.round(parsed);
 }
 
 function normalizeHeaderCell(raw: unknown): string {
@@ -572,7 +582,17 @@ function detectDirectBuyerColumns(firstRow: string[]): DirectBuyerColumnMap {
     ['ho va ten', 'ho ten', 'nguoi mua', 'khach hang', 'donor', 'name', 'ten'],
     ['lop', 'khoa', 'mon', 'san pham'],
   );
-  const amount = findIndex(['so tien', 'thanh tien', 'tong tien', 'tien', 'gia', 'amount', 'vnd']);
+  const amount = findIndex([
+    'so tien',
+    'thanh tien',
+    'tong tien',
+    'tien',
+    'bill',
+    'hoa don',
+    'gia',
+    'amount',
+    'vnd',
+  ]);
   const itemsSummary = findIndex(['mon', 'san pham', 'noi dung', 'chi tiet', 'ghi chu', 'combo', 'items', 'note']);
   const paymentChannel = findIndex(['hinh thuc', 'phuong thuc', 'kenh', 'thanh toan', 'payment', 'method']);
 
@@ -580,7 +600,7 @@ function detectDirectBuyerColumns(firstRow: string[]): DirectBuyerColumnMap {
     (idx) => idx >= 0,
   ).length;
 
-  if (matchedHeaderCount >= 2 || studentId >= 0 || amount >= 0) {
+  if (matchedHeaderCount >= 2 || (studentId >= 0 && amount >= 0)) {
     return {
       studentId,
       donorName,
@@ -623,8 +643,19 @@ export function parseDirectBuyersMatrix(
     };
   }
 
-  const colMap = detectDirectBuyerColumns(rows[0]);
-  const startIdx = colMap.hasHeader ? 1 : 0;
+  let colMap = detectDirectBuyerColumns(rows[0]);
+  let startIdx = colMap.hasHeader ? 1 : 0;
+  // Support spreadsheets that put a title banner row above the real header row
+  if (!colMap.hasHeader && rows.length > 1) {
+    for (let h = 1; h < Math.min(rows.length, 5); h += 1) {
+      const candidate = detectDirectBuyerColumns(rows[h]);
+      if (candidate.hasHeader) {
+        colMap = candidate;
+        startIdx = h + 1;
+        break;
+      }
+    }
+  }
 
   const studentByMssv = new Map<string, StudentRecord>();
   for (const st of students) {

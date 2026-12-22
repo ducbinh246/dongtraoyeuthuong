@@ -8,6 +8,7 @@ import type {
   ThematicHighlandScene,
 } from '../types/campaign';
 import { K17_STUDENT_RECORDS } from './k17Students';
+import { DIRECT_BOOTH_SEED_CONTRIBUTIONS } from './directContributionsSeed';
 
 export const CAMPAIGN_NAME = 'Đông trao yêu thương';
 export const CAMPAIGN_UNIVERSITY = 'Học viện Chính sách và Phát triển';
@@ -278,7 +279,8 @@ export const SEED_STUDENTS: StudentRecord[] = [
   ...EXTRA_BASE_STUDENTS,
 ];
 
-// Guaranteed organizer-approved contribution so MSV 71731011106 always appears in leaderboard & certificate lookup
+// Guaranteed organizer-approved contribution so MSV 71731011106 always appears in leaderboard & certificate lookup,
+// followed by all 216 valid direct booth purchases imported & normalized from the campaign CSV spreadsheet.
 export const SEED_CONTRIBUTIONS: ContributionRecord[] = [
   {
     id: 'seed-71731011106-le-duc-binh',
@@ -297,4 +299,5 @@ export const SEED_CONTRIBUTIONS: ContributionRecord[] = [
     createdAtIso: '2026-12-07T08:00:00.000Z',
     source: 'seed',
   },
+  ...DIRECT_BOOTH_SEED_CONTRIBUTIONS,
 ];

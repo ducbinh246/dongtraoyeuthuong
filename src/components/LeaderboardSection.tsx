@@ -37,6 +37,8 @@ export function LeaderboardSection({
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [deleteNotice, setDeleteNotice] = useState<string | null>(null);
+  const [showAllRanks, setShowAllRanks] = useState(false);
+  const [showAllRecent, setShowAllRecent] = useState(false);
 
   const leaderboard = useMemo(
     () => buildLeaderboard(contributions, 'all'),
@@ -91,8 +93,9 @@ export function LeaderboardSection({
   };
 
   const topThree = leaderboard.slice(0, 3);
-  const restRanks = leaderboard.slice(3, 12);
-  const recentContributions = contributions.slice(0, 10);
+  const allRestRanks = leaderboard.slice(3);
+  const restRanks = showAllRanks ? allRestRanks : allRestRanks.slice(0, 15);
+  const recentContributions = showAllRecent ? contributions : contributions.slice(0, 12);
 
   return (
     <section id="vinh-danh" className="w-full bg-[#F9FAF8]">
@@ -688,6 +691,19 @@ export function LeaderboardSection({
                     Toàn bộ nhà hảo tâm hiện đang nằm trong Top 3 vinh danh ở trên.
                   </p>
                 )}
+                {allRestRanks.length > 15 && (
+                  <div className="px-6 py-3.5 border-t border-[#E2E7E0] bg-[#F9FAF8] flex justify-center">
+                    <button
+                      type="button"
+                      onClick={() => setShowAllRanks((prev) => !prev)}
+                      className="text-xs font-semibold text-[#0F6A4A] hover:underline cursor-pointer"
+                    >
+                      {showAllRanks
+                        ? 'Thu gọn bảng xếp hạng'
+                        : `Xem toàn bộ (${leaderboard.length} nhà hảo tâm)`}
+                    </button>
+                  </div>
+                )}
               </div>
 
               <div className="lg:col-span-5 bg-white border border-[#E2E7E0] rounded-2xl overflow-hidden flex flex-col">
@@ -774,6 +790,19 @@ export function LeaderboardSection({
                     );
                   })}
                 </ul>
+                {contributions.length > 12 && (
+                  <div className="px-6 py-3.5 border-t border-[#E2E7E0] bg-[#F9FAF8] flex justify-center">
+                    <button
+                      type="button"
+                      onClick={() => setShowAllRecent((prev) => !prev)}
+                      className="text-xs font-semibold text-[#0F6A4A] hover:underline cursor-pointer"
+                    >
+                      {showAllRecent
+                        ? 'Thu gọn danh sách'
+                        : `Xem tất cả (${contributions.length} lượt)`}
+                    </button>
+                  </div>
+                )}
               </div>
             </div>
           </div>

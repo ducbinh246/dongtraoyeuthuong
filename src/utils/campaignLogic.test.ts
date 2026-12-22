@@ -129,14 +129,15 @@ test('Admin RBAC authorizes bootstrapped super-admin, delegated emails, and prot
 });
 
 
-test('SEED_CONTRIBUTIONS always includes Lê Đức Bình (71731011106) with 60,000 VND for lookup and leaderboard', () => {
-  assert.equal(SEED_CONTRIBUTIONS.length, 1);
+test('SEED_CONTRIBUTIONS includes Lê Đức Bình (60,000 VND) plus 216 normalized CSV booth contributions', () => {
+  assert.equal(SEED_CONTRIBUTIONS.length, 217);
   const stats = computeCampaignStats(SEED_CONTRIBUTIONS, 35_000_000);
-  assert.equal(stats.raisedAmount, 60_000);
-  assert.equal(stats.donorCount, 1);
-  assert.equal(stats.orderCount, 0);
-  assert.equal(stats.mealsCount, 2);
+  assert.equal(stats.raisedAmount, 11_903_000);
+  assert.equal(stats.donorCount, 217);
+  assert.equal(stats.orderCount, 216);
+  assert.ok(SEED_CONTRIBUTIONS.every((item) => item.amount >= 50_000 && Number.isInteger(item.amount)));
 
+  // Spot-check guaranteed Lê Đức Bình
   const lookup = lookupCertificateByStudentId('71731011106', SEED_STUDENTS, SEED_CONTRIBUTIONS);
   assert.equal(lookup.isEligible, true);
   assert.equal(lookup.totalAmount, 60_000);
@@ -144,6 +145,22 @@ test('SEED_CONTRIBUTIONS always includes Lê Đức Bình (71731011106) with 60,
   assert.equal(lookup.matchedStudent?.className, 'KTNNL17A');
   assert.equal(lookup.certificateRecord?.donorName, 'Lê Đức Bình');
   assert.equal(lookup.certificateRecord?.amount, 60_000);
+
+  // Spot-check CSV shorthand/typo amounts written properly in VND
+  const laQuynhTrang = lookupCertificateByStudentId('7163106192', SEED_STUDENTS, SEED_CONTRIBUTIONS);
+  assert.equal(laQuynhTrang.totalAmount, 52_000);
+  const nguyenLinhChi = lookupCertificateByStudentId('7153101244', SEED_STUDENTS, SEED_CONTRIBUTIONS);
+  assert.equal(nguyenLinhChi.totalAmount, 51_000);
+  const nguyenHaiYen = lookupCertificateByStudentId('7153101307', SEED_STUDENTS, SEED_CONTRIBUTIONS);
+  assert.equal(nguyenHaiYen.totalAmount, 63_000);
+  const leThuTrang = lookupCertificateByStudentId('7153101221', SEED_STUDENTS, SEED_CONTRIBUTIONS);
+  assert.equal(leThuTrang.totalAmount, 54_000);
+
+  // Spot-check accumulated duplicate MSV (54k + 55k = 109k)
+  const lePhamNgocAnh = lookupCertificateByStudentId('71731011051', SEED_STUDENTS, SEED_CONTRIBUTIONS);
+  assert.equal(lePhamNgocAnh.contributionCount, 2);
+  assert.equal(lePhamNgocAnh.totalAmount, 109_000);
+  assert.equal(lePhamNgocAnh.certificateRecord?.donorName, 'Lê Phạm Ngọc Anh');
 });
 
 test('SEED_STUDENTS contains real K17 Khoa Kinh tế student IDs across classes', () => {
@@ -349,7 +366,25 @@ test('parseDirectBuyerAmount parses VND strings, dots, commas, and k-shorthand a
   assert.equal(parseDirectBuyerAmount('55.000 đ'), 55000);
   assert.equal(parseDirectBuyerAmount('120,000 VND'), 120000);
   assert.equal(parseDirectBuyerAmount('30k'), 30000);
+  assert.equal(parseDirectBuyerAmount('52'), 52000);
+  assert.equal(parseDirectBuyerAmount('63'), 63000);
+  assert.equal(parseDirectBuyerAmount('51k)'), 51000);
+  assert.equal(parseDirectBuyerAmount('500'), 500);
   assert.equal(parseDirectBuyerAmount('invalid'), 0);
+});
+
+test('parseDirectBuyersMatrix handles title banner row and BILL shorthand header', () => {
+  const matrix = [
+    ['KHÁCH MUA TRỰC TIẾP TẠI QUẦY', '', '', '', ''],
+    ['HỌ VÀ TÊN', 'MÃ SINH VIÊN', 'LỚP', 'KHOA', 'BILL'],
+    ['La Quỳnh Trang', '7163106192', 'TMQT16B', 'KTQT', '52'],
+    ['Nguyễn Linh Chi', '7153101244', 'KTQLNNL15B', 'Kinh tế', '51k)'],
+  ];
+  const result = parseDirectBuyersMatrix(matrix, SEED_STUDENTS, []);
+  assert.equal(result.validRows.length, 2);
+  assert.equal(result.validRows[0].amount, 52000);
+  assert.equal(result.validRows[1].amount, 51000);
+  assert.equal(result.totalAmount, 103000);
 });
 
 test('parseDirectBuyersText parses CSV headers in any column order, auto-fills K17 names, and accumulates certificate threshold', () => {
