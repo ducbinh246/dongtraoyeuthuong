@@ -205,22 +205,27 @@ export function CertificateModal({
 
   const classLen = formattedClassLine.length;
   const baseClassCqw =
-    classLen > 26 ? 1.38 : classLen > 20 ? 1.62 : classLen > 15 ? 1.88 : 2.15;
-  const classFontCqw = Math.max(1.2, Math.min(2.9, baseClassCqw * style.metaScale));
-
+    classLen > 34
+      ? 1.4
+      : classLen > 29
+        ? 1.56
+        : classLen > 23
+          ? 1.72
+          : classLen > 18
+            ? 1.88
+            : 2.02;
   const msvLen = formattedMsvLine.length;
-  const baseMsvCqw = msvLen > 20 ? 1.55 : msvLen > 16 ? 1.82 : 2.15;
-  const msvFontCqw = Math.max(1.2, Math.min(2.9, baseMsvCqw * style.metaScale));
+  const baseMsvCqw = msvLen > 20 ? 1.56 : msvLen > 16 ? 1.8 : 2.02;
+  const matchedMetaCqw = Math.max(
+    1.25,
+    Math.min(2.6, Math.min(baseClassCqw, baseMsvCqw) * style.metaScale),
+  );
+  const classFontCqw = matchedMetaCqw;
+  const msvFontCqw = matchedMetaCqw;
 
   const goldStrokeRule = style.strokeEnhance
     ? {
         WebkitTextStroke: `${style.fontPreset === 'script-gold' ? '0.06cqw' : '0.03cqw'} ${goldInk}`,
-      }
-    : undefined;
-
-  const metaStrokeRule = style.strokeEnhance
-    ? {
-        WebkitTextStroke: `0.03cqw ${goldInk}`,
       }
     : undefined;
 
@@ -304,7 +309,7 @@ export function CertificateModal({
   };
 
   const fontPresets: { id: CertificateFontPreset; label: string; sampleFont: string }[] = [
-    { id: 'script-gold', label: 'Chữ ký vàng (Gốc)', sampleFont: '"Dancing Script", "Lora", cursive' },
+    { id: 'script-gold', label: 'Chữ ký vàng (Gốc)', sampleFont: '"Great Vibes", "Dancing Script", "Lora", cursive' },
     { id: 'serif-crisp', label: 'Noto Serif Sắc nét', sampleFont: '"Noto Serif", serif' },
     { id: 'serif-classic', label: 'Lora Cổ điển', sampleFont: '"Lora", serif' },
     { id: 'sans-bold', label: 'Be Vietnam Rõ nét', sampleFont: '"Be Vietnam Pro", sans-serif' },
@@ -315,15 +320,15 @@ export function CertificateModal({
       role="dialog"
       aria-modal="true"
       aria-labelledby="certificate-modal-title"
-      className="fixed inset-0 z-50 bg-[#0D1912]/74 flex items-center justify-center p-2.5 sm:p-4"
+      className="fixed inset-0 z-50 bg-[#0D1912]/74 flex items-center justify-center p-2 sm:p-3.5"
       onClick={onClose}
     >
       <div
-        className="bg-white rounded-2xl max-w-[96vw] 2xl:max-w-[1520px] w-full max-h-[95vh] overflow-y-auto border border-[#DDE4DB] p-4 sm:p-6 space-y-4 shadow-xl"
+        className="bg-white rounded-2xl max-w-[min(96vw,1260px)] 2xl:max-w-[1440px] w-full max-h-[95vh] overflow-y-auto border border-[#DDE4DB] p-3.5 sm:p-5 space-y-3 shadow-xl"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="flex items-start justify-between gap-4 border-b border-[#EDF1EC] pb-3">
+        <div className="flex items-start justify-between gap-4 border-b border-[#EDF1EC] pb-2.5">
           <div>
             <h2
               id="certificate-modal-title"
@@ -339,14 +344,14 @@ export function CertificateModal({
             type="button"
             aria-label="Đóng chứng nhận"
             onClick={onClose}
-            className="p-2 rounded-lg text-[#4B5D52] hover:bg-[#F1F4F0] hover:text-[#15221B] cursor-pointer"
+            className="p-1.5 rounded-lg text-[#4B5D52] hover:bg-[#F1F4F0] hover:text-[#15221B] cursor-pointer"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
         {/* Main Split Layout: Crisp Native-DPI Certificate Preview + Calibration / Library Panel */}
-        <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_355px] gap-4 lg:gap-5 items-start">
+        <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_340px] gap-3.5 lg:gap-4 items-start">
           {/* Left: A4 Landscape Certificate Sheet using @container cqw (ZERO transform blur!) */}
           <div className="space-y-2">
             <div
@@ -372,10 +377,10 @@ export function CertificateModal({
                     fontWeight: nameFontWeight,
                     fontSize: `${nameFontCqw}cqw`,
                     color: goldInk,
-                    lineHeight: 1.2,
+                    lineHeight: 1.35,
                     ...goldStrokeRule,
                   }}
-                  className="max-w-full whitespace-nowrap"
+                  className="max-w-full whitespace-nowrap overflow-visible"
                 >
                   {displayDonorName}
                 </p>
@@ -384,9 +389,9 @@ export function CertificateModal({
               {/* 2. Left Meta Line: "LỚP: ..." (or "KHOA KINH TẾ") */}
               <div
                 style={{
-                  left: `${32.7 + style.metaOffsetX}%`,
+                  left: `${34.5 + style.metaOffsetX}%`,
                   top: `${60.0 + style.metaOffsetY}%`,
-                  width: '34%',
+                  width: '41%',
                   transform: 'translate(-50%, -50%)',
                 }}
                 className="absolute flex items-center justify-center pointer-events-none"
@@ -399,11 +404,10 @@ export function CertificateModal({
                     fontWeight: metaFontWeight,
                     fontSize: `${classFontCqw}cqw`,
                     color: goldInk,
-                    lineHeight: 1.15,
-                    letterSpacing: '0.1em',
-                    ...metaStrokeRule,
+                    lineHeight: 1.5,
+                    letterSpacing: '0.05em',
                   }}
-                  className="truncate max-w-full text-center"
+                  className="whitespace-nowrap overflow-visible text-center py-1"
                 >
                   {formattedClassLine}
                 </p>
@@ -426,11 +430,10 @@ export function CertificateModal({
                     fontWeight: metaFontWeight,
                     fontSize: `${msvFontCqw}cqw`,
                     color: goldInk,
-                    lineHeight: 1.15,
-                    letterSpacing: '0.08em',
-                    ...metaStrokeRule,
+                    lineHeight: 1.5,
+                    letterSpacing: '0.05em',
                   }}
-                  className="truncate max-w-full text-center"
+                  className="whitespace-nowrap overflow-visible text-center py-1"
                 >
                   {formattedMsvLine}
                 </p>
@@ -478,7 +481,7 @@ export function CertificateModal({
           </div>
 
           {/* Right: Customization & Student MSV Library Panel */}
-          <aside className="rounded-xl border border-[#DCE5DC] bg-[#F8FAF7] p-3.5 space-y-3.5">
+          <aside className="rounded-xl border border-[#DCE5DC] bg-[#F8FAF7] p-3 space-y-2.5">
             {/* Switch between Calibration vs Student Library */}
             <div
               role="tablist"
@@ -491,14 +494,14 @@ export function CertificateModal({
                 data-testid="cert-tab-align"
                 aria-selected={activeTab === 'align'}
                 onClick={() => setActiveTab('align')}
-                className={`inline-flex items-center justify-center gap-1.5 py-2 px-2.5 text-xs font-bold rounded-md transition-colors cursor-pointer ${
+                className={`inline-flex items-center justify-center gap-1 py-2 px-2 text-[11px] font-bold rounded-md whitespace-nowrap transition-colors cursor-pointer ${
                   activeTab === 'align'
                     ? 'bg-white text-[#0F6A4A] shadow-xs'
                     : 'text-[#4B5D52] hover:text-[#15221B]'
                 }`}
               >
-                <SlidersHorizontal className="w-3.5 h-3.5" />
-                Căn chỉnh & Nét chữ
+                <SlidersHorizontal className="w-3.5 h-3.5 shrink-0" />
+                Căn chỉnh chữ
               </button>
               <button
                 type="button"
@@ -506,19 +509,19 @@ export function CertificateModal({
                 data-testid="cert-tab-library"
                 aria-selected={activeTab === 'library'}
                 onClick={() => setActiveTab('library')}
-                className={`inline-flex items-center justify-center gap-1.5 py-2 px-2.5 text-xs font-bold rounded-md transition-colors cursor-pointer ${
+                className={`inline-flex items-center justify-center gap-1 py-2 px-2 text-[11px] font-bold rounded-md whitespace-nowrap transition-colors cursor-pointer ${
                   activeTab === 'library'
                     ? 'bg-white text-[#0F6A4A] shadow-xs'
                     : 'text-[#4B5D52] hover:text-[#15221B]'
                 }`}
               >
-                <BookOpen className="w-3.5 h-3.5" />
+                <BookOpen className="w-3.5 h-3.5 shrink-0" />
                 Thư viện SV ({students.length})
               </button>
             </div>
 
             {activeTab === 'align' ? (
-              <div className="space-y-3">
+              <div className="space-y-2">
                 {/* Editable Text Inputs */}
                 <div className="space-y-2">
                   <div>
@@ -616,7 +619,7 @@ export function CertificateModal({
                 </div>
 
                 {/* Name Alignment & Coordinates */}
-                <div className="pt-2 border-t border-[#E3EBE3] space-y-2.5">
+                <div className="pt-2 border-t border-[#E3EBE3] space-y-1.5">
                   <div className="flex items-center justify-between">
                     <span className="text-[11px] font-bold text-[#2D4035]">
                       Căn chỉnh Tên nhà hảo tâm
@@ -866,7 +869,7 @@ export function CertificateModal({
                   {displayedStudents.length === 0 ? (
                     <div className="rounded-lg bg-white border border-[#E2E8E1] p-3 text-center text-xs text-[#5E7065]">
                       Không tìm thấy sinh viên khớp &ldquo;{libraryQuery}&rdquo;. Bạn có thể chuyển
-                      sang tab <strong>Căn chỉnh & Nét chữ</strong> để nhập tên thủ công.
+                      sang tab <strong>Căn chỉnh chữ</strong> để nhập tên thủ công.
                     </div>
                   ) : (
                     displayedStudents.map((student) => {

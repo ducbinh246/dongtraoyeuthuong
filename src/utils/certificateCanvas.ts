@@ -249,7 +249,7 @@ export async function renderCertificateToDataUrl(
   const goldInk = '#A37633';
 
   // 1. Donor Full Name centered on the black divider optical axis (x ~ 51.41%, y ~ 47.6%)
-  const donorName = (renderOptions?.overrideName ?? contribution.donorName).trim() || 'Nhà hảo tâm';
+  const donorName = ((renderOptions?.overrideName ?? contribution.donorName).trim() || 'Nhà hảo tâm').normalize('NFC');
   const maxNameWidth = width * 0.7;
   let nameFontSize = Math.round(width * baseNameWidthRatio * style.nameScale);
   const minNameFontSize = Math.round(width * 0.025);
@@ -281,23 +281,39 @@ export async function renderCertificateToDataUrl(
     goldInk,
   );
 
-  // 2. Left Meta Line: "LỚP: ..." (or "KHOA KINH TẾ") centered at x ~ 32.7%, y ~ 60.0%
+  // 2. Left & Right Meta Lines: compute a matched optical font size so "LỚP:" and "MSV:" always look uniform
   const classOrFaculty = formatCertificateClassLine(
     renderOptions?.overrideClassName ?? contribution.className,
     CAMPAIGN_FACULTY,
-  );
-  const maxClassWidth = width * 0.34;
-  let classFontSize = Math.round(width * 0.0215 * style.metaScale); // ~52px at scale 1
-  const minMetaFontSize = Math.round(width * 0.012);
+  ).normalize('NFC');
+  const msvLine = formatCertificateMsvLine(renderOptions?.overrideStudentId ?? contribution.studentId).normalize('NFC');
+  const maxClassWidth = width * 0.41;
+  const maxMsvWidth = width * 0.29;
+  const baseMetaFontSize = Math.round(width * 0.0202 * style.metaScale); // ~48px at scale 1
+  const minMetaFontSize = Math.round(width * 0.0125);
 
-  while (classFontSize > minMetaFontSize) {
-    ctx.font = `${metaFontWeight} ${classFontSize}px ${metaFontStack}`;
-    if (ctx.measureText(classOrFaculty).width <= maxClassWidth) break;
-    classFontSize -= 2;
+  const measureMetaWidth = (text: string, size: number) => {
+    ctx.font = `${metaFontWeight} ${size}px ${metaFontStack}`;
+    if ('letterSpacing' in ctx) {
+      (ctx as CanvasRenderingContext2D & { letterSpacing: string }).letterSpacing = `${(size * 0.05).toFixed(1)}px`;
+    }
+    return ctx.measureText(text).width;
+  };
+
+  let matchedMetaFontSize = baseMetaFontSize;
+  while (matchedMetaFontSize > minMetaFontSize) {
+    const classW = measureMetaWidth(classOrFaculty, matchedMetaFontSize);
+    const msvW = measureMetaWidth(msvLine, matchedMetaFontSize);
+    if (classW <= maxClassWidth && msvW <= maxMsvWidth) break;
+    matchedMetaFontSize -= 2;
   }
+
   let displayClassLine = classOrFaculty;
-  if (ctx.measureText(displayClassLine).width > maxClassWidth) {
-    while (displayClassLine.length > 4 && ctx.measureText(`${displayClassLine}…`).width > maxClassWidth) {
+  if (measureMetaWidth(displayClassLine, matchedMetaFontSize) > maxClassWidth) {
+    while (
+      displayClassLine.length > 4 &&
+      measureMetaWidth(`${displayClassLine}…`, matchedMetaFontSize) > maxClassWidth
+    ) {
       displayClassLine = displayClassLine.slice(0, -1);
     }
     displayClassLine = `${displayClassLine}…`;
@@ -306,40 +322,27 @@ export async function renderCertificateToDataUrl(
   const metaY = height * ((60.0 + style.metaOffsetY) / 100);
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.font = `${metaFontWeight} ${classFontSize}px ${metaFontStack}`;
+  ctx.font = `${metaFontWeight} ${matchedMetaFontSize}px ${metaFontStack}`;
   if ('letterSpacing' in ctx) {
-    (ctx as CanvasRenderingContext2D & { letterSpacing: string }).letterSpacing = '2.5px';
+    (ctx as CanvasRenderingContext2D & { letterSpacing: string }).letterSpacing = `${(matchedMetaFontSize * 0.05).toFixed(1)}px`;
   }
   drawCrispText(
     ctx,
     displayClassLine,
-    width * ((32.7 + style.metaOffsetX) / 100),
+    width * ((34.5 + style.metaOffsetX) / 100),
     metaY,
     goldInk,
-    style.strokeEnhance ? 1 : 0,
-    goldInk,
+    0,
   );
 
   // 3. Right Meta Line: "MSV: ..." (or "NHÀ HẢO TÂM") centered at x ~ 73.5%, y ~ 60.0%
-  const msvLine = formatCertificateMsvLine(renderOptions?.overrideStudentId ?? contribution.studentId);
-  const maxMsvWidth = width * 0.29;
-  let msvFontSize = Math.round(width * 0.0215 * style.metaScale);
-  while (msvFontSize > minMetaFontSize) {
-    ctx.font = `${metaFontWeight} ${msvFontSize}px ${metaFontStack}`;
-    if (ctx.measureText(msvLine).width <= maxMsvWidth) break;
-    msvFontSize -= 2;
-  }
-  ctx.font = `${metaFontWeight} ${msvFontSize}px ${metaFontStack}`;
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
   drawCrispText(
     ctx,
     msvLine,
     width * ((73.5 + style.metaOffsetX) / 100),
     metaY,
     goldInk,
-    style.strokeEnhance ? 1 : 0,
-    goldInk,
+    0,
   );
   if ('letterSpacing' in ctx) {
     (ctx as CanvasRenderingContext2D & { letterSpacing: string }).letterSpacing = '0px';

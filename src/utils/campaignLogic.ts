@@ -870,7 +870,7 @@ export function formatStudentFacultyLabel(
 }
 
 export function formatCertificateClassLine(rawClassOrFaculty: string, fallbackFaculty: string): string {
-  const trimmed = rawClassOrFaculty.trim() || fallbackFaculty.trim();
+  const trimmed = (rawClassOrFaculty.trim() || fallbackFaculty.trim()).normalize('NFC');
   if (!trimmed) return '';
   const upper = trimmed.toUpperCase();
   if (upper.startsWith('LỚP:') || upper.startsWith('LOP:')) {
@@ -883,7 +883,7 @@ export function formatCertificateClassLine(rawClassOrFaculty: string, fallbackFa
 }
 
 export function formatCertificateMsvLine(rawStudentId: string): string {
-  const trimmed = rawStudentId.trim();
+  const trimmed = rawStudentId.trim().normalize('NFC');
   if (!trimmed || trimmed.toLowerCase() === 'khách ủng hộ') {
     return 'NHÀ HẢO TÂM';
   }
