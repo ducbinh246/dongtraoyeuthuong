@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  buildDirectBuyerRowsFromAiExtracted,
   buildLeaderboard,
   calculateMealsFromAmount,
   canRevokeAdminEmail,
@@ -20,6 +21,7 @@ import {
   isValidAdminEmail,
   lookupByStudentOrCode,
   lookupCertificateByStudentId,
+  lookupCertificatesByQuery,
   mapFirebaseAuthError,
   normalizeStudentId,
   parseDirectBuyerAmount,
@@ -577,3 +579,108 @@ test('formatCertificateClassLine and formatCertificateMsvLine match new A4 certi
   assert.equal(formatCertificateMsvLine(''), 'NHÀ HẢO TÂM');
   assert.equal(formatCertificateMsvLine('Khách ủng hộ'), 'NHÀ HẢO TÂM');
 });
+
+test('lookupCertificatesByQuery supports MSV, accent-insensitive name, and disambiguates duplicate names', () => {
+  // Too short query returns empty
+  const shortRes = lookupCertificatesByQuery('a', SEED_STUDENTS, SEED_CONTRIBUTIONS);
+  assert.equal(shortRes.tooShort, true);
+  assert.equal(shortRes.candidates.length, 0);
+
+  // Exact MSV lookup
+  const byMsv = lookupCertificatesByQuery('71731011106', SEED_STUDENTS, SEED_CONTRIBUTIONS);
+  assert.equal(byMsv.isMsvQuery, true);
+  assert.equal(byMsv.candidates.length, 1);
+  assert.equal(byMsv.exactMatch?.donorName, 'Lê Đức Bình');
+  assert.equal(byMsv.exactMatch?.totalAmount, 60_000);
+  assert.equal(byMsv.exactMatch?.isEligible, true);
+
+  // Exact unique name without Vietnamese accents
+  const byExactName = lookupCertificatesByQuery('le duc binh', SEED_STUDENTS, SEED_CONTRIBUTIONS);
+  assert.equal(byExactName.isMsvQuery, false);
+  assert.equal(byExactName.candidates.length, 1);
+  assert.equal(byExactName.exactMatch?.studentId, '71731011106');
+  assert.equal(byExactName.exactMatch?.totalAmount, 60_000);
+
+  // Duplicate name returns ALL distinct matching people with distinguishing fields
+  const dupName = lookupCertificatesByQuery('nguyen thi ngoc anh', SEED_STUDENTS, SEED_CONTRIBUTIONS);
+  assert.equal(dupName.exactMatch, null);
+  assert.ok(dupName.candidates.length >= 3);
+  const msvs = new Set(dupName.candidates.map((c) => c.studentId));
+  assert.ok(msvs.has('71738071204'));
+  assert.ok(msvs.has('7153205004'));
+  assert.ok(msvs.has('7153402176'));
+  for (const cand of dupName.candidates) {
+    assert.ok(cand.className.length > 0);
+    if (cand.contributionCount > 0) {
+      assert.ok(cand.pickupCodes.length > 0);
+      assert.ok(cand.totalAmount >= 50_000);
+    } else {
+      assert.equal(cand.totalAmount, 0);
+    }
+  }
+});
+
+test('parseDirectBuyerAmount handles nghìn, ngàn, tr, triệu shorthand alongside k and numeric strings', () => {
+  assert.equal(parseDirectBuyerAmount('55 nghìn'), 55_000);
+  assert.equal(parseDirectBuyerAmount('52.5 ngàn'), 52_500);
+  assert.equal(parseDirectBuyerAmount('1.5tr'), 1_500_000);
+  assert.equal(parseDirectBuyerAmount('1,2 triệu'), 1_200_000);
+  assert.equal(parseDirectBuyerAmount('500'), 500);
+});
+
+test('parseDirectBuyersMatrix and parseDirectBuyersText parse shuffled headerless rows and free-form text', () => {
+  const mixedMatrix = [
+    ['55k', 'Nguyễn Văn A', '71731011001', 'DAUTHAU17A', 'ck'],
+    ['71731011106', '60', 'tiền mặt', 'Lê Đức Bình', '18/12'],
+    ['KTNNL17A', 'Trần Minh B', '120.000đ', '71731011100'],
+    ['Tổng cộng', '', '', '235.000đ', ''],
+  ];
+
+  const matrixResult = parseDirectBuyersMatrix(mixedMatrix, SEED_STUDENTS, []);
+  assert.equal(matrixResult.validRows.length, 3);
+  assert.equal(matrixResult.skippedRows.length, 0);
+  assert.equal(matrixResult.validRows[0].studentId, '71731011001');
+  assert.equal(matrixResult.validRows[0].amount, 55_000);
+  assert.equal(matrixResult.validRows[0].paymentChannel, 'vietqr');
+  assert.equal(matrixResult.validRows[1].studentId, '71731011106');
+  assert.equal(matrixResult.validRows[1].amount, 60_000);
+  assert.equal(matrixResult.validRows[1].donorName, 'Lê Đức Bình');
+  assert.equal(matrixResult.validRows[1].paymentChannel, 'cash');
+  assert.equal(matrixResult.validRows[2].amount, 120_000);
+  assert.equal(matrixResult.totalAmount, 235_000);
+
+  const freeFormText = [
+    '55k - Nguyễn Văn A - 71731011001 - KTNNL17A ck',
+    '71731011106 | Lê Đức Bình | 60 | tiền mặt',
+    'Trần Thị B 1.2tr DAUTHAU17A ngày 18/12',
+  ].join('\n');
+
+  const textResult = parseDirectBuyersText(freeFormText, SEED_STUDENTS, []);
+  assert.equal(textResult.validRows.length, 3);
+  assert.equal(textResult.validRows[0].amount, 55_000);
+  assert.equal(textResult.validRows[0].paymentChannel, 'vietqr');
+  assert.equal(textResult.validRows[1].amount, 60_000);
+  assert.equal(textResult.validRows[2].amount, 1_200_000);
+  assert.equal(textResult.totalAmount, 1_315_000);
+});
+
+test('buildDirectBuyerRowsFromAiExtracted auto-matches K17 students, accumulates threshold, and skips invalid entries', () => {
+  const result = buildDirectBuyerRowsFromAiExtracted(
+    [
+      { studentId: '71731011001', donorName: '', amount: 30_000, paymentChannel: 'cash', note: 'Lượt 1' },
+      { studentId: '71731011001', donorName: 'Lê Bá Quang Anh', amount: 25_000, paymentChannel: 'vietqr', note: 'Lượt 2' },
+      { studentId: '', donorName: 'Không có tiền', amount: 0, paymentChannel: 'cash' },
+    ],
+    SEED_STUDENTS,
+    [],
+  );
+
+  assert.equal(result.validRows.length, 2);
+  assert.equal(result.skippedRows.length, 1);
+  assert.equal(result.validRows[0].donorName, 'Lê Bá Quang Anh');
+  assert.equal(result.validRows[0].matchedFromDirectory, true);
+  assert.equal(result.validRows[1].projectedTotalForStudent, 55_000);
+  assert.equal(result.validRows[1].willUnlockCertificate, true);
+  assert.equal(result.totalAmount, 55_000);
+});
+

@@ -6,8 +6,11 @@ import {
 } from '../data/campaignData';
 import type {
   AdminUserRecord,
+  AiExtractedContributionItem,
   CampaignStats,
   CertificateFontPreset,
+  CertificateLookupCandidate,
+  CertificateQueryLookupResult,
   CertificateStyleOptions,
   CertificateTextAlign,
   ContributionRecord,
@@ -440,6 +443,291 @@ export function lookupCertificateByStudentId(
   };
 }
 
+function buildLookupCandidateFromContributions(
+  key: string,
+  studentId: string,
+  donorName: string,
+  className: string,
+  matchedStudent: StudentRecord | null,
+  matchedContributions: ContributionRecord[],
+): CertificateLookupCandidate {
+  const sorted = [...matchedContributions].sort((a, b) =>
+    b.createdAtIso.localeCompare(a.createdAtIso),
+  );
+  const totalAmount = sorted.reduce(
+    (sum, item) => sum + (Number.isFinite(item.amount) ? Math.max(0, item.amount) : 0),
+    0,
+  );
+  const contributionCount = sorted.length;
+  const isEligible = isEligibleForCertificate(totalAmount);
+  const remainingAmount = getAmountRemainingForCertificate(totalAmount);
+  const progressPct = Math.min(
+    100,
+    Math.round((Math.max(0, totalAmount) / CERTIFICATE_THRESHOLD_VND) * 100),
+  );
+
+  const latest = sorted[0] || null;
+  const resolvedName =
+    matchedStudent?.fullName?.trim() ||
+    donorName.trim() ||
+    latest?.donorName?.trim() ||
+    (studentId ? `Sinh viên ${studentId}` : 'Nhà hảo tâm');
+  const resolvedClass =
+    className.trim() ||
+    latest?.className?.trim() ||
+    [matchedStudent?.className, matchedStudent?.faculty].filter(Boolean).join(' · ');
+
+  let certificateRecord: ContributionRecord | null = null;
+  if (isEligible && latest) {
+    certificateRecord =
+      sorted.length === 1
+        ? {
+            ...latest,
+            donorName: resolvedName,
+            studentId,
+            className: resolvedClass,
+            amount: totalAmount,
+          }
+        : {
+            ...latest,
+            id: `cert_${studentId || stripVietnameseForSearch(resolvedName).replace(/\s+/g, '_')}_${totalAmount}`,
+            donorName: resolvedName,
+            studentId,
+            className: resolvedClass,
+            amount: totalAmount,
+            itemsSummary: `Tổng hợp ${contributionCount} lượt ủng hộ & đóng góp`,
+          };
+  }
+
+  return {
+    key,
+    donorName: resolvedName,
+    studentId,
+    className: resolvedClass,
+    totalAmount,
+    contributionCount,
+    latestSummary: latest?.itemsSummary || '',
+    latestDateIso: latest?.createdAtIso || '',
+    pickupCodes: sorted.map((item) => item.pickupCode).filter(Boolean),
+    isEligible,
+    lookupResult: {
+      studentId,
+      matchedStudent,
+      matchedContributions: sorted,
+      totalAmount,
+      contributionCount,
+      isEligible,
+      remainingAmount,
+      progressPct,
+      certificateRecord,
+    },
+  };
+}
+
+/**
+ * Supports searching on Vinh danh by exact/partial MSV OR Vietnamese full name
+ * (accent-insensitive). When multiple distinct people share the same or matching
+ * name, returns all matching candidates with distinguishing fields (MSV, class,
+ * total amount, count, pickup code, latest summary/date) so users can pick the
+ * right person without exposing the full donor roster publicly.
+ */
+export function lookupCertificatesByQuery(
+  rawQuery: string,
+  students: StudentRecord[],
+  contributions: ContributionRecord[],
+  maxCandidates = 25,
+): CertificateQueryLookupResult {
+  const trimmed = rawQuery.trim();
+  const plainQuery = stripVietnameseForSearch(trimmed);
+  const normalizedMsvQuery = normalizeStudentId(trimmed);
+  const isMsvQuery = /^[A-Za-z0-9_-]{3,}$/.test(trimmed.replace(/\s+/g, '')) && /\d{3,}/.test(trimmed);
+
+  if (plainQuery.length < 2 && (!isMsvQuery || normalizedMsvQuery.length < 3)) {
+    return {
+      query: trimmed,
+      isMsvQuery,
+      tooShort: true,
+      exactMatch: null,
+      candidates: [],
+    };
+  }
+
+  const studentByMssv = new Map<string, StudentRecord>();
+  for (const st of students) {
+    const norm = normalizeStudentId(st.studentId);
+    if (norm) studentByMssv.set(norm, st);
+  }
+
+  // Exact MSV lookup takes priority
+  if (isMsvQuery && normalizedMsvQuery.length >= 3) {
+    const exact = lookupCertificateByStudentId(normalizedMsvQuery, students, contributions);
+    if (exact.matchedStudent || exact.matchedContributions.length > 0) {
+      const candidate = buildLookupCandidateFromContributions(
+        `msv:${normalizedMsvQuery}`,
+        normalizedMsvQuery,
+        exact.matchedStudent?.fullName || exact.matchedContributions[0]?.donorName || '',
+        exact.matchedContributions[0]?.className ||
+          [exact.matchedStudent?.className, exact.matchedStudent?.faculty].filter(Boolean).join(' · '),
+        exact.matchedStudent,
+        exact.matchedContributions,
+      );
+      return {
+        query: trimmed,
+        isMsvQuery: true,
+        tooShort: false,
+        exactMatch: candidate,
+        candidates: [candidate],
+      };
+    }
+
+    // Check pickup code exact match as a helpful fallback
+    const byPickup = contributions.filter(
+      (c) => normalizeStudentId(c.pickupCode) === normalizedMsvQuery,
+    );
+    if (byPickup.length > 0) {
+      const linkedMsv = normalizeStudentId(byPickup[0].studentId || '');
+      const linkedStudent = linkedMsv ? studentByMssv.get(linkedMsv) || null : null;
+      const candidate = buildLookupCandidateFromContributions(
+        linkedMsv ? `msv:${linkedMsv}` : `pickup:${normalizedMsvQuery}`,
+        linkedMsv,
+        linkedStudent?.fullName || byPickup[0].donorName,
+        byPickup[0].className ||
+          [linkedStudent?.className, linkedStudent?.faculty].filter(Boolean).join(' · '),
+        linkedStudent,
+        byPickup,
+      );
+      return {
+        query: trimmed,
+        isMsvQuery: true,
+        tooShort: false,
+        exactMatch: candidate,
+        candidates: [candidate],
+      };
+    }
+
+    return {
+      query: trimmed,
+      isMsvQuery: true,
+      tooShort: false,
+      exactMatch: null,
+      candidates: [],
+    };
+  }
+
+  // Group all contributions by person identity (MSV if present, else normalized name + class)
+  const grouped = new Map<
+    string,
+    {
+      studentId: string;
+      donorName: string;
+      className: string;
+      contributions: ContributionRecord[];
+    }
+  >();
+
+  for (const item of contributions) {
+    const msv = normalizeStudentId(item.studentId || '');
+    const namePlain = stripVietnameseForSearch(item.donorName || '');
+    const classPlain = stripVietnameseForSearch(item.className || '');
+    const key = msv.length >= 3 ? `msv:${msv}` : `name:${namePlain}|class:${classPlain}`;
+    const existing = grouped.get(key);
+    if (!existing) {
+      grouped.set(key, {
+        studentId: msv.length >= 3 ? msv : '',
+        donorName: item.donorName || '',
+        className: item.className || '',
+        contributions: [item],
+      });
+    } else {
+      existing.contributions.push(item);
+      if (!existing.className && item.className) {
+        existing.className = item.className;
+      }
+      if (!existing.donorName && item.donorName) {
+        existing.donorName = item.donorName;
+      }
+    }
+  }
+
+  const queryTokens = plainQuery.split(' ').filter(Boolean);
+  const scored: { candidate: CertificateLookupCandidate; score: number }[] = [];
+  const includedMsvs = new Set<string>();
+
+  for (const [key, group] of grouped.entries()) {
+    const matchedStudent = group.studentId ? studentByMssv.get(group.studentId) || null : null;
+    const displayName = matchedStudent?.fullName?.trim() || group.donorName.trim();
+    const namePlain = stripVietnameseForSearch(displayName);
+    const msvMatch = Boolean(group.studentId && normalizedMsvQuery.length >= 2 && group.studentId.includes(normalizedMsvQuery));
+    const exactName = namePlain === plainQuery;
+    const endsWithToken = queryTokens.length === 1 && namePlain.split(' ').slice(-1)[0] === plainQuery;
+    const allTokensMatch = queryTokens.length > 0 && queryTokens.every((tok) => namePlain.includes(tok));
+    const substringMatch = namePlain.includes(plainQuery);
+
+    let score = 0;
+    if (exactName) score = 1000;
+    else if (substringMatch && namePlain.startsWith(plainQuery)) score = 750;
+    else if (endsWithToken) score = 700;
+    else if (substringMatch) score = 600;
+    else if (allTokensMatch) score = 500;
+    else if (msvMatch) score = 400;
+
+    if (score > 0) {
+      if (group.studentId) includedMsvs.add(group.studentId);
+      const candidate = buildLookupCandidateFromContributions(
+        key,
+        group.studentId,
+        displayName,
+        group.className,
+        matchedStudent,
+        group.contributions,
+      );
+      scored.push({ candidate, score });
+    }
+  }
+
+  // Also include matching directory profiles with 0 đ when exact name matches
+  // or when no contributions matched yet, so users see their profile wasn't recorded.
+  const hasContributedMatches = scored.length > 0;
+  for (const student of students) {
+    const msv = normalizeStudentId(student.studentId);
+    if (!msv || includedMsvs.has(msv)) continue;
+    const namePlain = stripVietnameseForSearch(student.fullName);
+    const exactName = namePlain === plainQuery;
+    const substringMatch = namePlain.includes(plainQuery);
+    const allTokensMatch = queryTokens.length > 0 && queryTokens.every((tok) => namePlain.includes(tok));
+    const shouldInclude = exactName || (!hasContributedMatches && (substringMatch || allTokensMatch));
+    if (!shouldInclude) continue;
+
+    const candidate = buildLookupCandidateFromContributions(
+      `msv:${msv}`,
+      msv,
+      student.fullName,
+      [student.className, student.faculty].filter(Boolean).join(' · '),
+      student,
+      [],
+    );
+    scored.push({ candidate, score: exactName ? 300 : 150 });
+    includedMsvs.add(msv);
+  }
+
+  scored.sort((a, b) => {
+    if (b.score !== a.score) return b.score - a.score;
+    if (b.candidate.totalAmount !== a.candidate.totalAmount) {
+      return b.candidate.totalAmount - a.candidate.totalAmount;
+    }
+    return a.candidate.donorName.localeCompare(b.candidate.donorName, 'vi');
+  });
+
+  const candidates = scored.slice(0, Math.max(1, maxCandidates)).map((entry) => entry.candidate);
+  return {
+    query: trimmed,
+    isMsvQuery: false,
+    tooShort: false,
+    exactMatch: candidates.length === 1 ? candidates[0] : null,
+    candidates,
+  };
+}
+
 export interface CheckoutValidationInput {
   donorName: string;
   studentId: string;
@@ -503,8 +791,15 @@ export function parseDirectBuyerAmount(raw: unknown): number {
     .replace(/[()[\]]/g, '');
   if (!text) return 0;
 
-  // Support shorthand like "55k", "55.5k", or "51k)"
-  const kMatch = text.match(/^(\d+(?:[.,]\d+)?)\s*k\b/);
+  // Support shorthand like "1.5tr", "1,2 triệu", "2 trieu"
+  const trMatch = text.match(/^(\d+(?:[.,]\d+)?)\s*(?:tr|triệu|trieu)\b/);
+  if (trMatch) {
+    const numeric = Number(trMatch[1].replace(',', '.'));
+    return Number.isFinite(numeric) ? Math.round(numeric * 1_000_000) : 0;
+  }
+
+  // Support shorthand like "55k", "55.5k", "51k)", "55 nghìn", "55 ngàn"
+  const kMatch = text.match(/^(\d+(?:[.,]\d+)?)\s*(?:k|nghìn|nghin|ngàn|ngan)\b/);
   if (kMatch) {
     const numeric = Number(kMatch[1].replace(',', '.'));
     return Number.isFinite(numeric) ? Math.round(numeric * 1000) : 0;
@@ -535,6 +830,14 @@ function normalizeHeaderCell(raw: unknown): string {
     .replace(/\s+/g, ' ');
 }
 
+function isExplicitPaymentChannelCell(raw: string): boolean {
+  const norm = normalizeHeaderCell(raw);
+  if (!norm || norm.length > 32) return false;
+  return /^(ck|tm|qr|cash|bank|momo|vnpay|chuyen khoan|tien mat|vietqr|ck qr|chuyen khoan qr|tien mat tai quay|ck tai quay)$/.test(
+    norm,
+  );
+}
+
 function detectDirectBuyerPaymentChannel(raw: unknown): DirectBuyerPaymentChannel {
   const norm = normalizeHeaderCell(raw);
   if (
@@ -548,6 +851,284 @@ function detectDirectBuyerPaymentChannel(raw: unknown): DirectBuyerPaymentChanne
     return 'vietqr';
   }
   return 'cash';
+}
+
+function isLikelyAmountCell(raw: string): boolean {
+  const text = raw.trim().toLowerCase().replace(/[()[\]]/g, '');
+  if (!text) return false;
+  if (/^\d+(?:[.,]\d+)?\s*(?:k|nghìn|nghin|ngàn|ngan|tr|triệu|trieu)\b/.test(text)) {
+    return true;
+  }
+  if (/^\d{1,3}(?:[.,\s]\d{3})+(?:\s*(?:vn[dđ]|[dđ]))?$/.test(text)) {
+    return true;
+  }
+  if (/^\d{4,9}\s*(?:vn[dđ]|[dđ])?$/.test(text)) {
+    return true;
+  }
+  if (/^\d{2,3}\s*(?:vn[dđ]|[dđ])?$/.test(text)) {
+    const val = Number(text.replace(/[^\d]/g, ''));
+    return val >= 10 && val < 500;
+  }
+  return false;
+}
+
+function isLikelyMsvCell(raw: string, studentByMssv: Map<string, StudentRecord>): boolean {
+  const norm = normalizeStudentId(raw);
+  if (!norm || norm.length < 3 || norm.length > 16) return false;
+  if (studentByMssv.has(norm)) return true;
+  // Student IDs are usually 7 to 12 digits (not ending with k/d/vnd)
+  const rawLower = raw.trim().toLowerCase();
+  if (/(?:k|đ|vnd|tr|nghìn|nghin|ngàn)$/.test(rawLower)) return false;
+  if (/^\d{7,12}$/.test(norm)) return true;
+  if (/^[A-Z]{1,3}\d{6,10}$/.test(norm)) return true;
+  return false;
+}
+
+function isLikelyDateCell(raw: string): boolean {
+  const trimmed = raw.trim();
+  return /^\d{1,2}[/-]\d{1,2}(?:[/-]\d{2,4})?$/.test(trimmed) || /^\d{4}-\d{2}-\d{2}/.test(trimmed);
+}
+
+function isLikelyClassCell(raw: string): boolean {
+  const trimmed = raw.trim();
+  if (!trimmed || trimmed.length > 42) return false;
+  const norm = normalizeHeaderCell(trimmed);
+  if (/(?:dauthau|ktnnl|ketoan|ktdt|tmqt|qlc|lkt|tcnh|ktql|qtkt|ngon ngu|tai chinh|kinh te|luat)/.test(norm)) {
+    return true;
+  }
+  // Compact class codes like K17A, KT17B, DATH17A, TC15C, QLC15B
+  return /^[A-Za-zÀ-ỹ]{2,12}\s?\d{2}[A-Za-z]{0,2}(?:\s*[-·]\s*[A-Za-zÀ-ỹ0-9\s]{2,20})?$/.test(
+    trimmed,
+  );
+}
+
+function isLikelyVietnameseNameCell(raw: string): boolean {
+  const trimmed = raw.trim();
+  if (trimmed.length < 3 || trimmed.length > 80) return false;
+  if (/\d/.test(trimmed)) return false;
+  const norm = normalizeHeaderCell(trimmed);
+  if (/^(tong|tong cong|tong ket|stt|ghi chu|chuyen khoan|tien mat|khach|mua|ung ho|don|combo|lop|khoa)/.test(norm)) {
+    return false;
+  }
+  const words = trimmed.split(/\s+/).filter(Boolean);
+  if (words.length < 2 || words.length > 7) return false;
+  return /^[A-Za-zÀ-ỹ\s'.-]+$/.test(trimmed);
+}
+
+function isSummaryOrTotalRow(cells: string[]): boolean {
+  const joined = normalizeHeaderCell(cells.filter(Boolean).join(' '));
+  if (!joined) return true;
+  if (/^(tong|tong cong|tong ket|tong tien|sum|total)\b/.test(joined)) return true;
+  return false;
+}
+
+interface InferredDirectBuyerFields {
+  studentId: string;
+  donorName: string;
+  className: string;
+  amountRaw: string;
+  itemsSummary: string;
+  paymentChannelRaw: string;
+}
+
+/**
+ * Classifies each cell in a row regardless of column order so spreadsheets with
+ * shuffled, missing, or inconsistent column positions still parse accurately.
+ */
+function inferDirectBuyerRowFields(
+  cells: string[],
+  studentByMssv: Map<string, StudentRecord>,
+): InferredDirectBuyerFields {
+  const cleaned = cells.map((c) => c.trim()).filter(Boolean);
+  const used = new Set<number>();
+
+  let studentId = '';
+  let donorName = '';
+  let className = '';
+  let amountRaw = '';
+  let paymentChannelRaw = '';
+  const notes: string[] = [];
+
+  // Pass 1: MSV (exact student directory match first, then 7-12 digit student ID pattern)
+  for (let i = 0; i < cleaned.length; i += 1) {
+    const norm = normalizeStudentId(cleaned[i]);
+    if (studentByMssv.has(norm)) {
+      studentId = norm;
+      used.add(i);
+      break;
+    }
+  }
+  if (!studentId) {
+    for (let i = 0; i < cleaned.length; i += 1) {
+      if (used.has(i)) continue;
+      if (isLikelyMsvCell(cleaned[i], studentByMssv)) {
+        studentId = normalizeStudentId(cleaned[i]);
+        used.add(i);
+        break;
+      }
+    }
+  }
+
+  // Pass 2: Payment channel (standalone cell first, or trailing shorthand like "KTNNL17A ck")
+  for (let i = 0; i < cleaned.length; i += 1) {
+    if (used.has(i)) continue;
+    if (isExplicitPaymentChannelCell(cleaned[i])) {
+      paymentChannelRaw = cleaned[i];
+      used.add(i);
+      break;
+    }
+  }
+  if (!paymentChannelRaw) {
+    for (let i = 0; i < cleaned.length; i += 1) {
+      if (used.has(i)) continue;
+      const tailMatch = cleaned[i].match(
+        /^(.*)\s+(chuyển khoản|chuyen khoan|tiền mặt|tien mat|vietqr|momo|vnpay|ck|tm|qr)$/i,
+      );
+      if (tailMatch && tailMatch[1].trim().length > 0) {
+        paymentChannelRaw = tailMatch[2];
+        cleaned[i] = tailMatch[1].trim();
+        break;
+      }
+    }
+  }
+
+  // Pass 3: Date tokens -> attach as note so they don't get confused with amount
+  for (let i = 0; i < cleaned.length; i += 1) {
+    if (used.has(i)) continue;
+    if (isLikelyDateCell(cleaned[i])) {
+      notes.push(`Ngày ${cleaned[i]}`);
+      used.add(i);
+    }
+  }
+
+  // Pass 4: Amount (prefer explicit currency/unit cells first, then formatted numbers, then 2-3 digit shorthand)
+  const amountCandidates: { idx: number; priority: number }[] = [];
+  for (let i = 0; i < cleaned.length; i += 1) {
+    if (used.has(i)) continue;
+    const raw = cleaned[i];
+    if (!isLikelyAmountCell(raw)) continue;
+    const lower = raw.toLowerCase();
+    const parsed = parseDirectBuyerAmount(raw);
+    if (parsed < MIN_CONTRIBUTION_VND || parsed > 500_000_000) continue;
+    let priority = 1;
+    if (/(?:k|nghìn|nghin|ngàn|ngan|tr|triệu|trieu|vn[dđ]|[dđ])\b/.test(lower)) priority = 4;
+    else if (/[.,]/.test(raw)) priority = 3;
+    else if (parsed >= 10_000) priority = 2;
+    amountCandidates.push({ idx: i, priority });
+  }
+  if (amountCandidates.length > 0) {
+    amountCandidates.sort((a, b) => b.priority - a.priority);
+    const chosen = amountCandidates[0];
+    amountRaw = cleaned[chosen.idx];
+    used.add(chosen.idx);
+  } else {
+    // Allow explicit small numeric error cell (e.g. "500") to surface proper skip reason
+    for (let i = 0; i < cleaned.length; i += 1) {
+      if (used.has(i)) continue;
+      if (/^\d{1,3}$/.test(cleaned[i]) && Number(cleaned[i]) > 0 && Number(cleaned[i]) < 1000) {
+        // Ignore leading row numbers (STT like 1..9) when there are already 3+ other cells
+        if (i === 0 && cleaned.length >= 4 && Number(cleaned[i]) <= 300) continue;
+        amountRaw = cleaned[i];
+        used.add(i);
+        break;
+      }
+    }
+  }
+
+  // Pass 5: Ignore small standalone STT index cell at start
+  if (cleaned.length >= 3 && !used.has(0) && /^\d{1,4}$/.test(cleaned[0]) && Number(cleaned[0]) < 1000) {
+    used.add(0);
+  }
+
+  // Pass 6: Class code
+  for (let i = 0; i < cleaned.length; i += 1) {
+    if (used.has(i)) continue;
+    if (isLikelyClassCell(cleaned[i])) {
+      className = cleaned[i];
+      used.add(i);
+      break;
+    }
+  }
+
+  // Pass 7: Vietnamese full name
+  for (let i = 0; i < cleaned.length; i += 1) {
+    if (used.has(i)) continue;
+    if (isLikelyVietnameseNameCell(cleaned[i])) {
+      donorName = cleaned[i];
+      used.add(i);
+      break;
+    }
+  }
+
+  // Pass 8: Remaining descriptive cells become note/summary
+  for (let i = 0; i < cleaned.length; i += 1) {
+    if (used.has(i)) continue;
+    if (/^\d{1,4}$/.test(cleaned[i])) continue; // leftover STT
+    if (!donorName && !/\d/.test(cleaned[i]) && cleaned[i].length >= 2) {
+      donorName = cleaned[i];
+    } else if (!className && isLikelyClassCell(cleaned[i])) {
+      className = cleaned[i];
+    } else {
+      notes.push(cleaned[i]);
+    }
+  }
+
+  return {
+    studentId,
+    donorName,
+    className,
+    amountRaw,
+    itemsSummary: notes.join(' · '),
+    paymentChannelRaw,
+  };
+}
+
+/**
+ * Splits a single free-form pasted line (no CSV/TSV delimiter) into tokens that
+ * inferDirectBuyerRowFields can classify regardless of order.
+ */
+function splitFreeFormContributionLine(line: string): string[] {
+  if (/[\t;]/.test(line) || line.includes(',')) {
+    return splitDelimitedLine(line);
+  }
+  if (line.includes('|')) {
+    return line.split('|').map((s) => s.trim()).filter(Boolean);
+  }
+  if (/\s+[-–—]\s+/.test(line)) {
+    return line.split(/\s+[-–—]\s+/).map((s) => s.trim()).filter(Boolean);
+  }
+  // Free-form space-separated line: extract structured tokens (MSV, amount, date, channel, class) and leave name
+  let working = ` ${line.trim()} `;
+  const extracted: string[] = [];
+
+  const pullRegex = (regex: RegExp) => {
+    working = working.replace(regex, (match) => {
+      const token = match.trim();
+      if (token) extracted.push(token);
+      return ' ';
+    });
+  };
+
+  // MSV (7-12 digits)
+  pullRegex(/(?:^|\s)(\d{7,12})(?=\s|$)/g);
+  // Date dd/mm(/yyyy)
+  pullRegex(/(?:^|\s)(\d{1,2}[/-]\d{1,2}(?:[/-]\d{2,4})?)(?=\s|$)/g);
+  // Amount with unit or separators
+  pullRegex(
+    /(?:^|\s)(\d+(?:[.,]\d+)?\s*(?:k|nghìn|nghin|ngàn|ngan|tr|triệu|trieu|vn[dđ]|[dđ])|\d{1,3}(?:[.,]\d{3})+)(?=[)\s]|$)/gi,
+  );
+  // Payment channel shorthand
+  pullRegex(/(?:^|\s)(chuyển khoản|tiền mặt|chuyen khoan|tien mat|vietqr|momo|vnpay|ck|tm|qr)(?=\s|$)/gi);
+  // Class code (e.g., KTNNL17A, DAUTHAU17A, TMQT16B, K17A)
+  pullRegex(/(?:^|\s)([A-Za-zÀ-ỹ]{2,12}\d{2}[A-Za-z]{0,2})(?=\s|$)/g);
+  // Remaining shorthand amount (2-3 digits like "60" or "52")
+  pullRegex(/(?:^|\s)(\d{2,3})(?=\s|$)/g);
+
+  const leftover = working.replace(/\s+/g, ' ').trim();
+  if (leftover) {
+    extracted.unshift(leftover);
+  }
+  return extracted.length > 0 ? extracted : [line.trim()];
 }
 
 interface DirectBuyerColumnMap {
@@ -612,51 +1193,31 @@ function detectDirectBuyerColumns(firstRow: string[]): DirectBuyerColumnMap {
     };
   }
 
-  // Fallback positional layout when no header row exists
   return {
-    studentId: 0,
-    donorName: 1,
-    className: 2,
-    amount: 3,
-    itemsSummary: 4,
-    paymentChannel: 5,
+    studentId: -1,
+    donorName: -1,
+    className: -1,
+    amount: -1,
+    itemsSummary: -1,
+    paymentChannel: -1,
     hasHeader: false,
   };
 }
 
-export function parseDirectBuyersMatrix(
-  rawMatrix: unknown[][],
+function finalizeDirectBuyerImportRows(
+  candidates: {
+    rowNumber: number;
+    rawPreview: string;
+    studentId: string;
+    donorName: string;
+    className: string;
+    amount: number;
+    itemsSummary: string;
+    paymentChannelRaw: string;
+  }[],
   students: StudentRecord[] = [],
   existingContributions: ContributionRecord[] = [],
 ): DirectBuyerImportResult {
-  const rows = rawMatrix
-    .map((row) => (Array.isArray(row) ? row.map((cell) => String(cell ?? '').trim()) : []))
-    .filter((row) => row.some((cell) => cell.length > 0));
-
-  if (rows.length === 0) {
-    return {
-      validRows: [],
-      skippedRows: [],
-      totalAmount: 0,
-      uniqueStudentCount: 0,
-      certificateEligibleCount: 0,
-    };
-  }
-
-  let colMap = detectDirectBuyerColumns(rows[0]);
-  let startIdx = colMap.hasHeader ? 1 : 0;
-  // Support spreadsheets that put a title banner row above the real header row
-  if (!colMap.hasHeader && rows.length > 1) {
-    for (let h = 1; h < Math.min(rows.length, 5); h += 1) {
-      const candidate = detectDirectBuyerColumns(rows[h]);
-      if (candidate.hasHeader) {
-        colMap = candidate;
-        startIdx = h + 1;
-        break;
-      }
-    }
-  }
-
   const studentByMssv = new Map<string, StudentRecord>();
   for (const st of students) {
     const norm = normalizeStudentId(st.studentId);
@@ -678,55 +1239,28 @@ export function parseDirectBuyersMatrix(
   const validRows: ParsedDirectBuyerRow[] = [];
   const skippedRows: DirectBuyerSkippedRow[] = [];
 
-  for (let i = startIdx; i < rows.length; i += 1) {
-    const cols = rows[i];
-    const rowNumber = i + 1;
-    const rawPreview = cols.filter(Boolean).join(' | ').slice(0, 120);
-
-    let rawMsv = colMap.studentId >= 0 ? cols[colMap.studentId] || '' : '';
-    let rawName = colMap.donorName >= 0 ? cols[colMap.donorName] || '' : '';
-    let rawClass = colMap.className >= 0 ? cols[colMap.className] || '' : '';
-    let rawAmount = colMap.amount >= 0 ? cols[colMap.amount] || '' : '';
-    let rawSummary = colMap.itemsSummary >= 0 ? cols[colMap.itemsSummary] || '' : '';
-    let rawChannel = colMap.paymentChannel >= 0 ? cols[colMap.paymentChannel] || '' : '';
-
-    // Smart positional support for compact 3-column headerless rows: [MSV, HoTen, SoTien]
-    if (!colMap.hasHeader && cols.length <= 4 && parseDirectBuyerAmount(cols[2]) >= MIN_CONTRIBUTION_VND && !cols[3]) {
-      rawMsv = cols[0] || '';
-      rawName = cols[1] || '';
-      rawClass = '';
-      rawAmount = cols[2] || '';
-      rawSummary = cols[3] || '';
-    } else if (!colMap.hasHeader && cols.length === 2) {
-      // Ultra-compact 2-column format: [MSV, SoTien]
-      rawMsv = cols[0] || '';
-      rawName = '';
-      rawClass = '';
-      rawAmount = cols[1] || '';
-      rawSummary = '';
-    }
-
-    const studentId = normalizeStudentId(rawMsv).slice(0, 32);
+  for (const cand of candidates) {
+    const studentId = normalizeStudentId(cand.studentId).slice(0, 32);
     const matchedStudent = studentId.length >= 3 ? studentByMssv.get(studentId) || null : null;
 
-    const resolvedName = (rawName.trim() || matchedStudent?.fullName || '').slice(0, 100);
+    const resolvedName = (cand.donorName.trim() || matchedStudent?.fullName || '').slice(0, 100);
     const resolvedClass = (
-      rawClass.trim() ||
+      cand.className.trim() ||
       [matchedStudent?.className, matchedStudent?.faculty].filter(Boolean).join(' · ')
     ).slice(0, 80);
 
-    const amount = parseDirectBuyerAmount(rawAmount);
-    const paymentChannel = detectDirectBuyerPaymentChannel(rawChannel);
-    const channelLabel = paymentChannel === 'vietqr' ? 'VietQR tại quầy' : 'Tiền mặt tại quầy';
-    const baseSummary = rawSummary.trim() || 'Mua trực tiếp tại gian hàng Sảnh Tòa C';
-    const itemsSummary = baseSummary.startsWith('Mua trực tiếp')
+    const amount = cand.amount;
+    const paymentChannel = detectDirectBuyerPaymentChannel(cand.paymentChannelRaw);
+    const channelLabel = paymentChannel === 'vietqr' ? 'Chuyển khoản' : 'Tiền mặt tại quầy';
+    const baseSummary = cand.itemsSummary.trim() || 'Ủng hộ trực tiếp tại Sảnh Tòa C';
+    const itemsSummary = baseSummary.startsWith('Mua trực tiếp') || baseSummary.startsWith('Ghi nhận trực tiếp')
       ? baseSummary.slice(0, 240)
       : `Mua trực tiếp (${channelLabel}): ${baseSummary}`.slice(0, 240);
 
     if (studentId.length > 0 && studentId.length < 3) {
       skippedRows.push({
-        rowNumber,
-        rawPreview,
+        rowNumber: cand.rowNumber,
+        rawPreview: cand.rawPreview,
         reason: 'Mã số sinh viên (MSV) quá ngắn (cần tối thiểu 3 ký tự).',
       });
       continue;
@@ -734,8 +1268,8 @@ export function parseDirectBuyersMatrix(
 
     if (resolvedName.length < 2) {
       skippedRows.push({
-        rowNumber,
-        rawPreview,
+        rowNumber: cand.rowNumber,
+        rawPreview: cand.rawPreview,
         reason: 'Thiếu Họ và tên (và MSV chưa có trong danh bạ sinh viên).',
       });
       continue;
@@ -743,8 +1277,8 @@ export function parseDirectBuyersMatrix(
 
     if (!Number.isFinite(amount) || amount < MIN_CONTRIBUTION_VND || amount > 500_000_000) {
       skippedRows.push({
-        rowNumber,
-        rawPreview,
+        rowNumber: cand.rowNumber,
+        rawPreview: cand.rawPreview,
         reason: 'Số tiền không hợp lệ (cần từ 1.000 đ đến 500.000.000 đ).',
       });
       continue;
@@ -759,8 +1293,8 @@ export function parseDirectBuyersMatrix(
     }
 
     validRows.push({
-      rowId: `direct_row_${rowNumber}_${studentId || 'guest'}`,
-      rowNumber,
+      rowId: `direct_row_${cand.rowNumber}_${studentId || 'guest'}`,
+      rowNumber: cand.rowNumber,
       studentId,
       donorName: resolvedName,
       className: resolvedClass,
@@ -795,6 +1329,123 @@ export function parseDirectBuyersMatrix(
   };
 }
 
+export function parseDirectBuyersMatrix(
+  rawMatrix: unknown[][],
+  students: StudentRecord[] = [],
+  existingContributions: ContributionRecord[] = [],
+): DirectBuyerImportResult {
+  const rows = rawMatrix
+    .map((row) => (Array.isArray(row) ? row.map((cell) => String(cell ?? '').trim()) : []))
+    .filter((row) => row.some((cell) => cell.length > 0));
+
+  if (rows.length === 0) {
+    return {
+      validRows: [],
+      skippedRows: [],
+      totalAmount: 0,
+      uniqueStudentCount: 0,
+      certificateEligibleCount: 0,
+    };
+  }
+
+  let colMap = detectDirectBuyerColumns(rows[0]);
+  let startIdx = colMap.hasHeader ? 1 : 0;
+  // Support spreadsheets that put a title banner row above the real header row
+  if (!colMap.hasHeader && rows.length > 1) {
+    for (let h = 1; h < Math.min(rows.length, 6); h += 1) {
+      const candidate = detectDirectBuyerColumns(rows[h]);
+      if (candidate.hasHeader) {
+        colMap = candidate;
+        startIdx = h + 1;
+        break;
+      }
+    }
+  }
+
+  const studentByMssv = new Map<string, StudentRecord>();
+  for (const st of students) {
+    const norm = normalizeStudentId(st.studentId);
+    if (norm) studentByMssv.set(norm, st);
+  }
+
+  const candidates: {
+    rowNumber: number;
+    rawPreview: string;
+    studentId: string;
+    donorName: string;
+    className: string;
+    amount: number;
+    itemsSummary: string;
+    paymentChannelRaw: string;
+  }[] = [];
+
+  for (let i = startIdx; i < rows.length; i += 1) {
+    const cols = rows[i];
+    const rowNumber = i + 1;
+    const rawPreview = cols.filter(Boolean).join(' | ').slice(0, 120);
+
+    if (isSummaryOrTotalRow(cols)) {
+      continue;
+    }
+
+    let rawMsv = '';
+    let rawName = '';
+    let rawClass = '';
+    let rawAmount = '';
+    let rawSummary = '';
+    let rawChannel = '';
+
+    if (colMap.hasHeader) {
+      rawMsv = colMap.studentId >= 0 ? cols[colMap.studentId] || '' : '';
+      rawName = colMap.donorName >= 0 ? cols[colMap.donorName] || '' : '';
+      rawClass = colMap.className >= 0 ? cols[colMap.className] || '' : '';
+      rawAmount = colMap.amount >= 0 ? cols[colMap.amount] || '' : '';
+      rawSummary = colMap.itemsSummary >= 0 ? cols[colMap.itemsSummary] || '' : '';
+      rawChannel = colMap.paymentChannel >= 0 ? cols[colMap.paymentChannel] || '' : '';
+
+      // If a row under a header is shifted/reordered (e.g., missing MSV or wrong amount cell),
+      // fall back to order-independent per-row inference automatically.
+      const mappedAmount = parseDirectBuyerAmount(rawAmount);
+      const mappedMsvLooksWrong = rawMsv.trim().length > 0 && !isLikelyMsvCell(rawMsv, studentByMssv) && normalizeStudentId(rawMsv).length >= 3 && /\s/.test(rawMsv);
+      const mappedNameLooksNumeric = /^\d+$/.test(rawName.trim()) && rawName.trim().length >= 2;
+      if (mappedAmount === 0 || mappedMsvLooksWrong || mappedNameLooksNumeric) {
+        const inferred = inferDirectBuyerRowFields(cols, studentByMssv);
+        const inferredAmount = parseDirectBuyerAmount(inferred.amountRaw);
+        if (inferredAmount >= MIN_CONTRIBUTION_VND || mappedMsvLooksWrong || mappedNameLooksNumeric) {
+          rawMsv = inferred.studentId || rawMsv;
+          rawName = inferred.donorName || (mappedNameLooksNumeric ? '' : rawName);
+          rawClass = inferred.className || rawClass;
+          rawAmount = inferred.amountRaw || rawAmount;
+          rawSummary = inferred.itemsSummary || rawSummary;
+          rawChannel = inferred.paymentChannelRaw || rawChannel;
+        }
+      }
+    } else {
+      // No header row: always infer every field independently of column order!
+      const inferred = inferDirectBuyerRowFields(cols, studentByMssv);
+      rawMsv = inferred.studentId;
+      rawName = inferred.donorName;
+      rawClass = inferred.className;
+      rawAmount = inferred.amountRaw;
+      rawSummary = inferred.itemsSummary;
+      rawChannel = inferred.paymentChannelRaw;
+    }
+
+    candidates.push({
+      rowNumber,
+      rawPreview,
+      studentId: rawMsv,
+      donorName: rawName,
+      className: rawClass,
+      amount: parseDirectBuyerAmount(rawAmount),
+      itemsSummary: rawSummary,
+      paymentChannelRaw: rawChannel,
+    });
+  }
+
+  return finalizeDirectBuyerImportRows(candidates, students, existingContributions);
+}
+
 export function parseDirectBuyersText(
   rawText: string,
   students: StudentRecord[] = [],
@@ -806,8 +1457,36 @@ export function parseDirectBuyersText(
     .map((line) => line.trim())
     .filter((line) => line.length > 0);
 
-  const matrix = lines.map((line) => splitDelimitedLine(line));
+  const matrix = lines.map((line) => splitFreeFormContributionLine(line));
   return parseDirectBuyersMatrix(matrix, students, existingContributions);
+}
+
+export function buildDirectBuyerRowsFromAiExtracted(
+  items: AiExtractedContributionItem[],
+  students: StudentRecord[] = [],
+  existingContributions: ContributionRecord[] = [],
+): DirectBuyerImportResult {
+  const candidates = items.map((item, idx) => {
+    const safeMsv = String(item?.studentId ?? '').trim();
+    const safeName = String(item?.donorName ?? '').trim();
+    const safeClass = String(item?.className ?? '').trim();
+    const rawAmount = item?.amount;
+    const safeAmount = typeof rawAmount === 'number' ? Math.round(rawAmount) : parseDirectBuyerAmount(rawAmount);
+    const safeNote = String(item?.note ?? '').trim();
+    const safeChannel = String(item?.paymentChannel ?? '').trim();
+    return {
+      rowNumber: idx + 1,
+      rawPreview: [safeMsv, safeName, safeClass, safeAmount].filter(Boolean).join(' | ').slice(0, 120),
+      studentId: safeMsv,
+      donorName: safeName,
+      className: safeClass,
+      amount: safeAmount,
+      itemsSummary: safeNote,
+      paymentChannelRaw: safeChannel,
+    };
+  });
+
+  return finalizeDirectBuyerImportRows(candidates, students, existingContributions);
 }
 
 export const DEFAULT_CERTIFICATE_STYLE: CertificateStyleOptions = {

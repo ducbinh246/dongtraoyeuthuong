@@ -6,7 +6,6 @@ import type { AppRoleMode, AppSectionTab } from '../types/campaign';
 interface HeaderProps {
   activeTab: AppSectionTab;
   onSelectTab: (tab: AppSectionTab) => void;
-  onOpenDonate: () => void;
   currentUserEmail?: string | null;
   currentUserName?: string | null;
   onOpenAccountModal: () => void;
@@ -24,7 +23,6 @@ const NAV_TABS: { id: AppSectionTab; label: string; adminOnly?: boolean }[] = [
 export function Header({
   activeTab,
   onSelectTab,
-  onOpenDonate,
   currentUserEmail,
   currentUserName,
   onOpenAccountModal,
@@ -104,7 +102,7 @@ export function Header({
           })}
         </nav>
 
-        {/* Zone 3: Account + Primary Donate Action */}
+        {/* Zone 3: Account */}
         <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
           <button
             type="button"
@@ -126,17 +124,6 @@ export function Header({
               />
             )}
           </button>
-
-          <motion.button
-            type="button"
-            data-testid="header-donate-btn"
-            whileHover={{ scale: 1.02 }}
-            whileTap={{ scale: 0.96 }}
-            onClick={onOpenDonate}
-            className="inline-flex items-center gap-1.5 px-3 sm:px-4 py-2 text-xs sm:text-sm font-semibold text-white bg-[#0F6A4A] rounded-lg hover:bg-[#0B5339] shadow-xs transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-          >
-            <span>Ủng hộ ngay</span>
-          </motion.button>
         </div>
       </div>
 

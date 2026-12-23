@@ -6,14 +6,14 @@ import {
   Check,
   Download,
   FileSpreadsheet,
+  Loader2,
   Lock,
   LogOut,
-  PenLine,
-  QrCode,
   Search,
   ShieldAlert,
   ShieldCheck,
   ShieldOff,
+  Sparkles,
   Trash2,
   Upload,
   UserCheck,
@@ -23,24 +23,23 @@ import {
 } from 'lucide-react';
 import type { User } from 'firebase/auth';
 import {
-  BANK_TRANSFER_INFO,
   BOOTSTRAPPED_ADMIN_EMAIL,
   CAMPAIGN_ASSETS,
   CAMPAIGN_FACULTY,
   CAMPAIGN_NAME,
   CAMPAIGN_UNIVERSITY,
-  DEFAULT_PAYMENT_QR_CONFIG,
 } from '../data/campaignData';
 import type {
   AdminUserRecord,
+  AiExtractedContributionItem,
   AppRoleMode,
-  CertificateConfig,
   ContributionRecord,
+  DirectBuyerImportResult,
   ParsedDirectBuyerRow,
-  PaymentQrConfig,
   StudentRecord,
 } from '../types/campaign';
 import {
+  buildDirectBuyerRowsFromAiExtracted,
   canRevokeAdminEmail,
   CERTIFICATE_THRESHOLD_VND,
   formatVnd,
@@ -56,19 +55,16 @@ import {
   parseDirectBuyersText,
   parseStudentDirectoryText,
 } from '../utils/campaignLogic';
-import { processSignatureImageFile } from '../utils/certificateCanvas';
-import { fetchStudentFromCloudByMssv, processPaymentQrImageFile } from '../services/campaignStore';
+import { fetchStudentFromCloudByMssv } from '../services/campaignStore';
 import { AuthFormPanel } from './AuthFormPanel';
 
-export type AdminSubTab = 'lookup' | 'direct_sale' | 'qr_cert' | 'admins_students';
+export type AdminSubTab = 'lookup' | 'direct_sale' | 'admins_students';
 
 interface AdminPortalSectionProps {
   activeSubTab: AdminSubTab;
   onSubTabChange: (tab: AdminSubTab) => void;
   students: StudentRecord[];
   contributions: ContributionRecord[];
-  certificateConfig: CertificateConfig;
-  paymentQrConfig: PaymentQrConfig;
   adminRoster: AdminUserRecord[];
   currentUser: User | null;
   emailVerified: boolean;
@@ -90,8 +86,6 @@ interface AdminPortalSectionProps {
   onUploadStudents: (records: StudentRecord[]) => Promise<{ count: number; syncedToCloud: boolean }>;
   onMarkPickedUp: (contribution: ContributionRecord) => Promise<void>;
   onViewCertificate: (contribution: ContributionRecord) => void;
-  onSaveCertificateConfig: (nextConfig: CertificateConfig) => Promise<{ syncedToCloud: boolean }>;
-  onSavePaymentQrConfig: (nextConfig: PaymentQrConfig) => Promise<{ syncedToCloud: boolean }>;
   onGrantAdmin: (email: string, displayName: string) => Promise<{ syncedToCloud: boolean }>;
   onRevokeAdmin: (email: string) => Promise<{ syncedToCloud: boolean }>;
   onRecordDirectPurchase: (payload: {
@@ -118,7 +112,7 @@ const SAMPLE_CSV = [
 const SAMPLE_DIRECT_BUYERS_ROWS = [
   ['MSV', 'Họ và tên', 'Lớp', 'Số tiền', 'Nội dung', 'Hình thức'],
   ['71731011001', 'Lê Bá Quang Anh', 'DAUTHAU17A', '50000', 'Ủng hộ trực tiếp tại Sảnh Tòa C', 'Tiền mặt'],
-  ['71731011050', '', '', '30000', 'Đóng góp quỹ Đông trao yêu thương', 'Chuyển khoản QR'],
+  ['71731011050', '', '', '30000', 'Đóng góp quỹ Đông trao yêu thương', 'Chuyển khoản'],
   ['71731011100', 'Lê Thị Lan Anh', 'KTNNL17A', '100000', 'Ủng hộ trực tiếp', 'Tiền mặt'],
 ];
 
@@ -127,8 +121,6 @@ export function AdminPortalSection({
   onSubTabChange,
   students,
   contributions,
-  certificateConfig,
-  paymentQrConfig,
   adminRoster,
   currentUser,
   emailVerified,
@@ -149,8 +141,6 @@ export function AdminPortalSection({
   onUploadStudents,
   onMarkPickedUp,
   onViewCertificate,
-  onSaveCertificateConfig,
-  onSavePaymentQrConfig,
   onGrantAdmin,
   onRevokeAdmin,
   onRecordDirectPurchase,
@@ -178,10 +168,13 @@ export function AdminPortalSection({
     syncedToCloud: boolean;
   } | null>(null);
 
-  // Batch File Import for Direct Buyers (.xlsx / .xls / .csv / paste)
+  // Batch File Import for Direct Buyers (.xlsx / .xls / .csv / paste / AI-assisted extraction)
   const [batchRawText, setBatchRawText] = useState('');
   const [batchMatrix, setBatchMatrix] = useState<unknown[][] | null>(null);
   const [batchFileName, setBatchFileName] = useState<string>('');
+  const [aiBatchResult, setAiBatchResult] = useState<DirectBuyerImportResult | null>(null);
+  const [aiExtracting, setAiExtracting] = useState(false);
+  const [aiHint, setAiHint] = useState('');
   const [excludedRowIds, setExcludedRowIds] = useState<Record<string, boolean>>({});
   const [batchImporting, setBatchImporting] = useState(false);
   const [batchImportError, setBatchImportError] = useState<string | null>(null);
@@ -195,21 +188,7 @@ export function AdminPortalSection({
   const [listFilterQuery, setListFilterQuery] = useState('');
   const [showAllRecentContribs, setShowAllRecentContribs] = useState(false);
 
-  // Sub-tab: Payment QR + Certificate Signature state
-  const [draftQrDataUrl, setDraftQrDataUrl] = useState(paymentQrConfig.qrImageDataUrl);
-  const [draftBankName, setDraftBankName] = useState(paymentQrConfig.bankName);
-  const [draftAccountNumber, setDraftAccountNumber] = useState(paymentQrConfig.accountNumber);
-  const [draftAccountHolder, setDraftAccountHolder] = useState(paymentQrConfig.accountHolder);
-  const [qrNotice, setQrNotice] = useState<string | null>(null);
-  const [savingQr, setSavingQr] = useState(false);
-
-  const [draftSignatureUrl, setDraftSignatureUrl] = useState(certificateConfig.signatureDataUrl);
-  const [draftSignerName, setDraftSignerName] = useState(certificateConfig.signerName);
-  const [draftSignerRole, setDraftSignerRole] = useState(certificateConfig.signerRole);
-  const [sigNotice, setSigNotice] = useState<string | null>(null);
-  const [savingSig, setSavingSig] = useState(false);
-
-  // Sub-tab 4: Admin Delegation & Revocation + Student CSV state
+  // Sub-tab: Admin Delegation & Revocation + Student CSV state
   const [newAdminEmail, setNewAdminEmail] = useState('');
   const [newAdminName, setNewAdminName] = useState('');
   const [adminRoleNotice, setAdminRoleNotice] = useState<string | null>(null);
@@ -220,19 +199,6 @@ export function AdminPortalSection({
   const [rawInputText, setRawInputText] = useState('');
   const [uploadNotice, setUploadNotice] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
-
-  useEffect(() => {
-    setDraftQrDataUrl(paymentQrConfig.qrImageDataUrl);
-    setDraftBankName(paymentQrConfig.bankName);
-    setDraftAccountNumber(paymentQrConfig.accountNumber);
-    setDraftAccountHolder(paymentQrConfig.accountHolder);
-  }, [paymentQrConfig]);
-
-  useEffect(() => {
-    setDraftSignatureUrl(certificateConfig.signatureDataUrl);
-    setDraftSignerName(certificateConfig.signerName);
-    setDraftSignerRole(certificateConfig.signerRole);
-  }, [certificateConfig]);
 
 
   const localLookup = useMemo(
@@ -318,7 +284,7 @@ export function AdminPortalSection({
 
     setSavingDirect(true);
     try {
-      const channelLabel = directChannel === 'cash' ? 'Tiền mặt tại quầy' : 'VietQR tại quầy';
+      const channelLabel = directChannel === 'cash' ? 'Tiền mặt tại quầy' : 'Chuyển khoản';
       const baseSummary = directSummary.trim() || 'Ủng hộ trực tiếp tại Sảnh tầng 1, Tòa C';
       const fullSummary = `Ghi nhận trực tiếp (${channelLabel}): ${baseSummary}`.slice(0, 240);
 
@@ -351,6 +317,9 @@ export function AdminPortalSection({
 
   // Batch direct buyers preview computation
   const batchParsedResult = useMemo(() => {
+    if (aiBatchResult) {
+      return aiBatchResult;
+    }
     if (batchMatrix && batchMatrix.length > 0) {
       return parseDirectBuyersMatrix(batchMatrix, students, contributions);
     }
@@ -364,18 +333,21 @@ export function AdminPortalSection({
       uniqueStudentCount: 0,
       certificateEligibleCount: 0,
     };
-  }, [batchMatrix, batchRawText, students, contributions]);
+  }, [aiBatchResult, batchMatrix, batchRawText, students, contributions]);
 
   const activeBatchRows = useMemo(
     () => batchParsedResult.validRows.filter((row) => !excludedRowIds[row.rowId]),
     [batchParsedResult.validRows, excludedRowIds],
   );
 
+  const hasBatchSourceInput = Boolean((batchMatrix && batchMatrix.length > 0) || batchRawText.trim());
+
   const handleBatchFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
     setBatchImportError(null);
     setBatchImportNotice(null);
+    setAiBatchResult(null);
     setExcludedRowIds({});
     setBatchFileName(file.name);
 
@@ -405,6 +377,66 @@ export function AdminPortalSection({
       );
     } finally {
       e.target.value = '';
+    }
+  };
+
+  const handleAiExtractBatch = async () => {
+    const serializedSource =
+      batchMatrix && batchMatrix.length > 0
+        ? batchMatrix
+            .filter((row) => Array.isArray(row) && row.some((cell) => String(cell ?? '').trim().length > 0))
+            .map((row) => row.map((cell) => String(cell ?? '').replace(/\s+/g, ' ').trim()).join('\t'))
+            .join('\n')
+        : batchRawText.trim();
+
+    if (!serializedSource || serializedSource.length < 2) {
+      setBatchImportError('Vui lòng tải file hoặc dán nội dung trước khi bấm Trích xuất bằng AI.');
+      return;
+    }
+
+    setAiExtracting(true);
+    setBatchImportError(null);
+    setBatchImportNotice(null);
+
+    try {
+      const response = await fetch('/api/ai/extract-contributions', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          rawText: serializedSource,
+          hint: aiHint.trim() || undefined,
+        }),
+      });
+      const data = (await response.json().catch(() => ({}))) as {
+        items?: AiExtractedContributionItem[];
+        error?: string;
+      };
+      if (!response.ok) {
+        throw new Error(data.error || 'Không thể trích xuất dữ liệu bằng AI. Vui lòng thử lại.');
+      }
+
+      const items = Array.isArray(data.items) ? data.items : [];
+      if (items.length === 0) {
+        setBatchImportError('AI không tìm thấy dòng người đóng góp hợp lệ nào trong nội dung này.');
+        return;
+      }
+
+      const normalized = buildDirectBuyerRowsFromAiExtracted(items, students, contributions);
+      setAiBatchResult(normalized);
+      setExcludedRowIds({});
+      setBatchImportNotice(
+        `AI đã trích xuất ${normalized.validRows.length} dòng hợp lệ${
+          normalized.skippedRows.length > 0
+            ? ` (bỏ qua ${normalized.skippedRows.length} dòng thiếu tên hoặc số tiền)`
+            : ''
+        }. Kiểm tra bảng xem trước bên dưới rồi bấm xác nhận nhập.`,
+      );
+    } catch (err) {
+      setBatchImportError(
+        err instanceof Error ? err.message : 'Lỗi kết nối dịch vụ AI trích xuất. Vui lòng thử lại.',
+      );
+    } finally {
+      setAiExtracting(false);
     }
   };
 
@@ -441,11 +473,13 @@ export function AdminPortalSection({
       setBatchImportNotice(
         `Đã nhập thành công ${res.count} người mua trực tiếp (${
           res.syncedToCloud ? 'đã đồng bộ Firebase' : 'đã lưu cục bộ'
-        }). Sinh viên chỉ cần nhập MSV tại mục Vinh danh để tải Giấy Chứng Nhận.`,
+        }). Sinh viên chỉ cần nhập MSV hoặc Họ tên tại mục Vinh danh để tải Giấy Chứng Nhận.`,
       );
       setBatchMatrix(null);
       setBatchRawText('');
       setBatchFileName('');
+      setAiBatchResult(null);
+      setAiHint('');
       setExcludedRowIds({});
     } catch (err) {
       setBatchImportError(
@@ -476,99 +510,7 @@ export function AdminPortalSection({
   };
 
 
-  const handleQrFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    setQrNotice(null);
-    try {
-      const processed = await processPaymentQrImageFile(file);
-      setDraftQrDataUrl(processed);
-      setQrNotice('Đã đọc ảnh mã QR sắc nét — nhấn "Lưu mã QR thanh toán" để áp dụng cho toàn bộ người dùng.');
-    } catch {
-      setQrNotice('Không thể đọc tệp ảnh QR. Vui lòng chọn ảnh PNG hoặc JPG hợp lệ.');
-    }
-  };
 
-  const handleSavePaymentQr = async () => {
-    setSavingQr(true);
-    setQrNotice(null);
-    try {
-      const result = await onSavePaymentQrConfig({
-        qrImageDataUrl: draftQrDataUrl,
-        bankName: draftBankName,
-        accountNumber: draftAccountNumber,
-        accountHolder: draftAccountHolder,
-      });
-      setQrNotice(
-        result.syncedToCloud
-          ? 'Đã đồng bộ mã QR thanh toán mới lên Firebase cho tất cả thiết bị.'
-          : 'Đã lưu mã QR thanh toán mới cho chiến dịch.',
-      );
-    } finally {
-      setSavingQr(false);
-    }
-  };
-
-  const handleResetPaymentQr = async () => {
-    setSavingQr(true);
-    setQrNotice(null);
-    try {
-      setDraftQrDataUrl('');
-      setDraftBankName(DEFAULT_PAYMENT_QR_CONFIG.bankName);
-      setDraftAccountNumber(DEFAULT_PAYMENT_QR_CONFIG.accountNumber);
-      setDraftAccountHolder(DEFAULT_PAYMENT_QR_CONFIG.accountHolder);
-      await onSavePaymentQrConfig(DEFAULT_PAYMENT_QR_CONFIG);
-      setQrNotice('Đã khôi phục thông tin chuyển khoản mặc định của chiến dịch.');
-    } finally {
-      setSavingQr(false);
-    }
-  };
-
-  const handleSignatureFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    setSigNotice(null);
-    try {
-      const processedDataUrl = await processSignatureImageFile(file);
-      setDraftSignatureUrl(processedDataUrl);
-      setSigNotice('Đã xử lý nền trong suốt cho chữ ký — nhấn "Lưu chữ ký lên Chứng nhận" để áp dụng.');
-    } catch {
-      setSigNotice('Không thể đọc tệp ảnh này. Vui lòng chọn tệp PNG hoặc JPG hợp lệ.');
-    }
-  };
-
-  const handleSaveSignature = async () => {
-    setSavingSig(true);
-    setSigNotice(null);
-    try {
-      const result = await onSaveCertificateConfig({
-        signatureDataUrl: draftSignatureUrl,
-        signerName: draftSignerName,
-        signerRole: draftSignerRole,
-      });
-      setSigNotice(
-        result.syncedToCloud
-          ? 'Đã đồng bộ chữ ký chính thức lên Firebase cho tất cả Giấy Chứng Nhận.'
-          : 'Đã áp dụng chữ ký lên Giấy Chứng Nhận.',
-      );
-    } finally {
-      setSavingSig(false);
-    }
-  };
-
-  const handleClearSignature = async () => {
-    setSavingSig(true);
-    setSigNotice(null);
-    try {
-      setDraftSignatureUrl('');
-      setDraftSignerName('');
-      setDraftSignerRole('');
-      await onSaveCertificateConfig({ signatureDataUrl: '', signerName: '', signerRole: '' });
-      setSigNotice('Đã xóa chữ ký — khu vực chữ ký trên Giấy Chứng Nhận hiện để trống.');
-    } finally {
-      setSavingSig(false);
-    }
-  };
 
   const handleGrantAdminSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -716,15 +658,11 @@ export function AdminPortalSection({
                 </li>
                 <li className="flex items-start gap-2">
                   <Check className="w-4 h-4 text-[#0F6A4A] shrink-0 mt-0.5" />
-                  <span>Ủng hộ trực tiếp qua VietQR, MoMo, VNPay và tra cứu MSV cộng dồn</span>
+                  <span>Tra cứu cộng dồn đóng góp theo Mã số sinh viên (MSV)</span>
                 </li>
                 <li className="flex items-start gap-2">
                   <Check className="w-4 h-4 text-[#0F6A4A] shrink-0 mt-0.5" />
-                  <span>Tải mã QR thanh toán (PNG) về máy và nhận mã đối chiếu đóng góp</span>
-                </li>
-                <li className="flex items-start gap-2">
-                  <Check className="w-4 h-4 text-[#0F6A4A] shrink-0 mt-0.5" />
-                  <span>Nhận Giấy Chứng Nhận Nhà Hảo Tâm bản ngang từ 50.000 đ trở lên</span>
+                  <span>Tải Giấy Chứng Nhận Nhà Hảo Tâm bản ngang từ 50.000 đ trở lên</span>
                 </li>
               </ul>
             </div>
@@ -754,10 +692,6 @@ export function AdminPortalSection({
                 <li className="flex items-start gap-2">
                   <Check className="w-4 h-4 text-[#FACC15] shrink-0 mt-0.5" />
                   <span>Xem danh sách tên người đóng góp &amp; xóa người khỏi danh sách ủng hộ</span>
-                </li>
-                <li className="flex items-start gap-2">
-                  <Check className="w-4 h-4 text-[#FACC15] shrink-0 mt-0.5" />
-                  <span>Tải lên mã QR chuyển khoản chính thức & chữ ký Ban Tổ Chức</span>
                 </li>
                 <li className="flex items-start gap-2">
                   <Check className="w-4 h-4 text-[#FACC15] shrink-0 mt-0.5" />
@@ -843,8 +777,7 @@ export function AdminPortalSection({
             </h2>
             <p className="text-sm text-white/80 max-w-2xl">
               Toàn quyền xem danh sách tên người đóng góp, ghi nhận &amp; tra cứu theo MSV, xóa bản
-              ghi không hợp lệ, cập nhật mã QR thanh toán, chữ ký chứng nhận và chỉ định / hủy bỏ
-              tư cách quản trị viên.
+              ghi không hợp lệ và chỉ định / hủy bỏ tư cách quản trị viên.
             </p>
           </div>
 
@@ -884,10 +817,6 @@ export function AdminPortalSection({
               {
                 id: 'lookup',
                 label: `Danh sách & Tra cứu (${contributions.length})`,
-              },
-              {
-                id: 'qr_cert',
-                label: 'Mã QR & Chữ ký Chứng nhận',
               },
               {
                 id: 'admins_students',
@@ -1104,7 +1033,7 @@ export function AdminPortalSection({
                           : 'bg-white border-[#D4DCD2] text-[#4B5D52]'
                       }`}
                     >
-                      Chuyển khoản QR
+                      Chuyển khoản
                     </button>
                   </div>
                 </div>
@@ -1214,9 +1143,10 @@ export function AdminPortalSection({
                   Nhập file danh sách người mua trực tiếp
                 </h3>
                 <p className="text-xs sm:text-sm text-[#4B5D52] mt-1">
-                  Tải lên file <strong>.xlsx, .xls, .csv</strong> (hoặc dán từ Excel) gồm các cột:{' '}
-                  <span className="font-mono text-[#15221B]">MSV, Họ tên, Lớp, Số tiền, Món đã mua, Hình thức</span>.
-                  Nếu trùng MSV K17, hệ thống tự điền tên/lớp và cộng dồn mốc 50.000 đ cấp Chứng Nhận.
+                  Tải lên file <strong>.xlsx, .xls, .csv, .txt</strong> hoặc dán văn bản tự do{' '}
+                  <strong>không cần theo đúng trình tự cột</strong>. Hệ thống tự nhận diện MSV, Họ
+                  tên, Lớp, Số tiền (<span className="font-mono">52, 51k, 55 nghìn, 1.5tr</span>),
+                  Hình thức — hoặc bấm <strong>Trích xuất bằng AI</strong> cho dữ liệu lộn xộn.
                 </p>
               </div>
 
@@ -1251,50 +1181,113 @@ export function AdminPortalSection({
               </div>
             </div>
 
-            {/* Paste fallback + Uploaded filename bar */}
-            <div className="space-y-2">
-              <div className="flex items-center justify-between gap-2 text-xs text-[#4B5D52]">
+            {/* Paste fallback + Uploaded filename bar + AI extraction controls */}
+            <div className="space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#4B5D52]">
                 <span>
                   {batchFileName ? (
                     <>
                       Đang đọc tệp: <strong className="text-[#0F6A4A]">{batchFileName}</strong>
+                      {aiBatchResult && (
+                        <span className="ml-2 inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[#FFFBEB] border border-[#FDE68A] text-[#92400E] font-semibold">
+                          <Sparkles className="w-3 h-3" />
+                          Kết quả AI
+                        </span>
+                      )}
                     </>
                   ) : (
-                    'Hoặc dán trực tiếp dữ liệu từ Excel / Google Sheets vào ô dưới đây:'
+                    <>
+                      Hoặc dán trực tiếp dữ liệu (bất kỳ thứ tự cột hay dòng ghi chú tự do):
+                      {aiBatchResult && (
+                        <span className="ml-2 inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[#FFFBEB] border border-[#FDE68A] text-[#92400E] font-semibold">
+                          <Sparkles className="w-3 h-3" />
+                          Kết quả AI
+                        </span>
+                      )}
+                    </>
                   )}
                 </span>
-                {(batchFileName || batchRawText.trim()) && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setBatchMatrix(null);
-                      setBatchRawText('');
-                      setBatchFileName('');
-                      setExcludedRowIds({});
-                      setBatchImportError(null);
-                    }}
-                    className="text-xs font-semibold text-[#B91C1C] hover:underline cursor-pointer"
-                  >
-                    Xóa dữ liệu xem trước
-                  </button>
-                )}
+                <div className="flex items-center gap-3">
+                  {aiBatchResult && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAiBatchResult(null);
+                        setExcludedRowIds({});
+                        setBatchImportNotice(null);
+                      }}
+                      className="text-xs font-semibold text-[#0F6A4A] hover:underline cursor-pointer"
+                    >
+                      Quay lại đọc tự động
+                    </button>
+                  )}
+                  {(batchFileName || batchRawText.trim()) && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setBatchMatrix(null);
+                        setBatchRawText('');
+                        setBatchFileName('');
+                        setAiBatchResult(null);
+                        setAiHint('');
+                        setExcludedRowIds({});
+                        setBatchImportError(null);
+                        setBatchImportNotice(null);
+                      }}
+                      className="text-xs font-semibold text-[#B91C1C] hover:underline cursor-pointer"
+                    >
+                      Xóa dữ liệu xem trước
+                    </button>
+                  )}
+                </div>
               </div>
 
               {!batchMatrix && (
                 <textarea
                   data-testid="direct-batch-paste-input"
-                  rows={4}
+                  rows={5}
                   value={batchRawText}
                   onChange={(e) => {
                     setBatchRawText(e.target.value);
+                    setAiBatchResult(null);
                     setExcludedRowIds({});
                     setBatchImportError(null);
                     setBatchImportNotice(null);
                   }}
-                  placeholder={`MSV,Họ và tên,Lớp,Số tiền,Nội dung,Hình thức\n71731011001,Lê Bá Quang Anh,DAUTHAU17A,50000,Ủng hộ trực tiếp,Tiền mặt`}
+                  placeholder={`Ví dụ không cần theo thứ tự:\n55k - Nguyễn Văn A - 71731011001 - KTNNL17A ck\n71731011106 | Lê Đức Bình | 60 | tiền mặt\nTrần Thị B 120.000đ DAUTHAU17A ngày 18/12`}
                   className="w-full p-3.5 text-xs font-mono bg-[#F9FAF8] border border-[#D4DCD2] rounded-xl text-[#15221B] placeholder:text-[#7A8A80] focus:outline-none focus:border-[#0F6A4A]"
                 />
               )}
+
+              <div className="flex flex-col sm:flex-row sm:items-center gap-2.5 rounded-xl bg-[#FFFDF7] border border-[#E6D7AE] p-3">
+                <input
+                  type="text"
+                  data-testid="direct-batch-ai-hint-input"
+                  value={aiHint}
+                  onChange={(e) => setAiHint(e.target.value)}
+                  placeholder="Gợi ý thêm cho AI (tùy chọn, VD: cột cuối là tiền mặt, số nhỏ là nghìn đồng)..."
+                  className="flex-1 px-3 py-2 text-xs bg-white border border-[#E2D6B5] rounded-lg text-[#15221B] placeholder:text-[#8A7D5E] focus:outline-none focus:border-[#D97706]"
+                />
+                <button
+                  type="button"
+                  data-testid="direct-batch-ai-extract-btn"
+                  disabled={aiExtracting || !hasBatchSourceInput}
+                  onClick={() => void handleAiExtractBatch()}
+                  className="inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-bold text-[#15221B] bg-[#FACC15] rounded-lg hover:bg-[#EAB308] disabled:opacity-50 transition-colors whitespace-nowrap shrink-0 cursor-pointer shadow-xs"
+                >
+                  {aiExtracting ? (
+                    <>
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      Đang dùng AI trích xuất...
+                    </>
+                  ) : (
+                    <>
+                      <Sparkles className="w-3.5 h-3.5" />
+                      Trích xuất bằng AI
+                    </>
+                  )}
+                </button>
+              </div>
             </div>
 
             {/* Parsed Preview Summary & Table */}
@@ -1838,296 +1831,7 @@ export function AdminPortalSection({
         )}
 
 
-        {/* SUB-TAB 3: ADMIN QR UPLOAD & OFFICIAL CERTIFICATE SIGNATURE */}
-        {activeSubTab === 'qr_cert' && (
-          <div className="space-y-8">
-            {/* PANEL A: PAYMENT QR CODE UPLOADER */}
-            <div className="bg-white border border-[#E2E7E0] rounded-2xl p-6 sm:p-8 space-y-6">
-              <div>
-                <h3 className="font-display text-2xl font-bold text-[#15221B] inline-flex items-center gap-2">
-                  <QrCode className="w-5 h-5 text-[#0F6A4A]" />
-                  Cấu hình & Tải lên Mã QR Thanh toán (VietQR)
-                </h3>
-                <p className="text-xs text-[#4B5D52] mt-1">
-                  Tải lên ảnh mã QR ngân hàng chính thức của chiến dịch. Người dùng khi thanh toán
-                  sẽ thấy mã QR này và có thể nhấn “Tải mã QR (PNG)” về máy để quét ngay trên ứng
-                  dụng ngân hàng.
-                </p>
-              </div>
 
-              <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-                <div className="lg:col-span-5 bg-[#F9FAF8] border border-[#D4DCD2] rounded-xl p-5 flex flex-col items-center justify-center min-h-[230px] text-center space-y-3">
-                  {draftQrDataUrl ? (
-                    <>
-                      <img
-                        data-testid="admin-qr-preview"
-                        src={draftQrDataUrl}
-                        alt="Xem trước mã QR thanh toán đã tải lên"
-                        className="max-h-44 max-w-full rounded-lg border border-[#E2E7E0] bg-white p-1.5 object-contain"
-                      />
-                      <p className="text-[11px] font-semibold text-[#0F6A4A]">
-                        Ảnh mã QR đã sẵn sàng hiển thị ở cổng thanh toán
-                      </p>
-                    </>
-                  ) : (
-                    <div className="space-y-1.5">
-                      <QrCode className="w-10 h-10 text-[#0F6A4A] mx-auto opacity-75" />
-                      <p className="text-sm font-semibold text-[#15221B]">
-                        Đang dùng mã QR tạo tự động theo STK
-                      </p>
-                      <p className="text-xs text-[#5E7065]">
-                        Tải ảnh QR VietQR / Techcombank của Ban Tổ Chức để hiển thị ảnh QR gốc sắc
-                        nét.
-                      </p>
-                    </div>
-                  )}
-
-                  <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
-                    <label className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-[#0F6A4A] rounded-lg hover:bg-[#0B5339] cursor-pointer">
-                      <Upload className="w-3.5 h-3.5" />
-                      Tải ảnh QR lên
-                      <input
-                        data-testid="qr-file-input"
-                        type="file"
-                        accept="image/png,image/jpeg,image/webp"
-                        onChange={(e) => void handleQrFileChange(e)}
-                        className="sr-only"
-                      />
-                    </label>
-                    {draftQrDataUrl && (
-                      <button
-                        type="button"
-                        onClick={() => void handleResetPaymentQr()}
-                        className="inline-flex items-center gap-1 px-3 py-2 text-xs font-semibold text-[#B91C1C] bg-[#FEF2F2] rounded-lg hover:bg-[#FEE2E2] cursor-pointer"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                        Xóa ảnh QR
-                      </button>
-                    )}
-                  </div>
-                </div>
-
-                <div className="lg:col-span-7 space-y-4">
-                  <div>
-                    <label
-                      htmlFor="admin-bank-name"
-                      className="block text-xs font-medium text-[#4B5D52] mb-1"
-                    >
-                      Tên ngân hàng
-                    </label>
-                    <input
-                      id="admin-bank-name"
-                      type="text"
-                      value={draftBankName}
-                      onChange={(e) => setDraftBankName(e.target.value)}
-                      placeholder={BANK_TRANSFER_INFO.bankName}
-                      className="w-full px-3.5 py-2.5 text-sm bg-white border border-[#D4DCD2] rounded-lg focus:outline-none focus:border-[#0F6A4A]"
-                    />
-                  </div>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    <div>
-                      <label
-                        htmlFor="admin-account-number"
-                        className="block text-xs font-medium text-[#4B5D52] mb-1"
-                      >
-                        Số tài khoản
-                      </label>
-                      <input
-                        id="admin-account-number"
-                        type="text"
-                        value={draftAccountNumber}
-                        onChange={(e) => setDraftAccountNumber(e.target.value)}
-                        placeholder={BANK_TRANSFER_INFO.accountNumber}
-                        className="w-full px-3.5 py-2.5 text-sm font-mono bg-white border border-[#D4DCD2] rounded-lg focus:outline-none focus:border-[#0F6A4A]"
-                      />
-                    </div>
-                    <div>
-                      <label
-                        htmlFor="admin-account-holder"
-                        className="block text-xs font-medium text-[#4B5D52] mb-1"
-                      >
-                        Chủ tài khoản
-                      </label>
-                      <input
-                        id="admin-account-holder"
-                        type="text"
-                        value={draftAccountHolder}
-                        onChange={(e) => setDraftAccountHolder(e.target.value)}
-                        placeholder={BANK_TRANSFER_INFO.accountHolder}
-                        className="w-full px-3.5 py-2.5 text-sm bg-white border border-[#D4DCD2] rounded-lg focus:outline-none focus:border-[#0F6A4A]"
-                      />
-                    </div>
-                  </div>
-
-                  <button
-                    type="button"
-                    disabled={savingQr}
-                    onClick={() => void handleSavePaymentQr()}
-                    className="px-5 py-2.5 text-sm font-semibold text-white bg-[#0F6A4A] rounded-lg hover:bg-[#0B5339] disabled:opacity-60 transition-colors cursor-pointer"
-                  >
-                    {savingQr ? 'Đang lưu...' : 'Lưu mã QR thanh toán'}
-                  </button>
-
-                  {qrNotice && (
-                    <p
-                      role="status"
-                      className="text-xs font-medium text-[#0F6A4A] bg-[#EDF5F0] border border-[#CBE4D6] rounded-lg px-4 py-2.5"
-                    >
-                      {qrNotice}
-                    </p>
-                  )}
-                </div>
-              </div>
-            </div>
-
-            {/* PANEL B: CERTIFICATE SIGNATURE */}
-            <div className="bg-white border border-[#E2E7E0] rounded-2xl p-6 sm:p-8 space-y-5">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                <div>
-                  <h3 className="font-display text-2xl font-bold text-[#15221B] inline-flex items-center gap-2">
-                    <PenLine className="w-5 h-5 text-[#0F6A4A]" />
-                    Chữ ký Ban Tổ Chức trên Giấy Chứng Nhận (từ {formatVnd(CERTIFICATE_THRESHOLD_VND)} trở lên)
-                  </h3>
-                  <p className="text-xs text-[#4B5D52] mt-1">
-                    Tải ảnh chữ ký (PNG nền trong hoặc ảnh chụp chữ ký nền trắng) để hệ thống tự
-                    động tách nền và gắn lên Giấy Chứng Nhận bản ngang.
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() =>
-                    onViewCertificate(
-                      contributions.find((c) => isEligibleForCertificate(c.amount)) || {
-                        id: 'preview-sample',
-                        donorName: 'Lê Bá Quang Anh',
-                        studentId: '71731011001',
-                        className: 'DAUTHAU17A · Khoa Kinh tế',
-                        amount: 100_000,
-                        type: 'donation',
-                        itemsSummary: 'Mẫu xem trước Giấy Chứng Nhận Nhà Hảo Tâm',
-                        pickupCode: 'DTYT-202600',
-                        pickupStatus: 'direct_donation',
-                        paymentMethod: 'vietqr',
-                        message: '',
-                        isPublic: false,
-                        ownerUid: 'preview',
-                        createdAtIso: new Date().toISOString(),
-                      },
-                    )
-                  }
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-[#0F6A4A] bg-[#EDF5F0] rounded-lg hover:bg-[#DCECE3] whitespace-nowrap shrink-0 cursor-pointer"
-                >
-                  <Award className="w-3.5 h-3.5" />
-                  Xem mẫu Giấy Chứng Nhận (ngang)
-                </button>
-              </div>
-
-              <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-                <div className="lg:col-span-5 bg-[#F9FAF8] border border-[#D4DCD2] rounded-xl p-5 flex flex-col items-center justify-center min-h-[175px] text-center space-y-3">
-                  {draftSignatureUrl ? (
-                    <>
-                      <img
-                        data-testid="admin-signature-preview"
-                        src={draftSignatureUrl}
-                        alt="Xem trước chữ ký Ban Tổ Chức đã tải lên"
-                        className="max-h-24 max-w-full object-contain"
-                      />
-                      <p className="text-[11px] font-medium text-[#0F6A4A]">
-                        Chữ ký đã sẵn sàng hiển thị trên Giấy Chứng Nhận
-                      </p>
-                    </>
-                  ) : (
-                    <div className="space-y-1.5">
-                      <p className="text-sm font-semibold text-[#15221B]">Chữ ký đang để trống</p>
-                      <p className="text-xs text-[#5E7065]">
-                        Tải ảnh chữ ký PNG/JPG để hiển thị dưới mục TM. BAN TỔ CHỨC.
-                      </p>
-                    </div>
-                  )}
-
-                  <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
-                    <label className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-[#0F6A4A] rounded-lg hover:bg-[#0B5339] cursor-pointer">
-                      <Upload className="w-3.5 h-3.5" />
-                      Tải ảnh chữ ký lên
-                      <input
-                        data-testid="signature-file-input"
-                        type="file"
-                        accept="image/png,image/jpeg,image/webp"
-                        onChange={(e) => void handleSignatureFileChange(e)}
-                        className="sr-only"
-                      />
-                    </label>
-                    {draftSignatureUrl && (
-                      <button
-                        type="button"
-                        onClick={() => void handleClearSignature()}
-                        className="inline-flex items-center gap-1 px-3 py-2 text-xs font-semibold text-[#B91C1C] bg-[#FEF2F2] rounded-lg hover:bg-[#FEE2E2] cursor-pointer"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                        Để trống lại
-                      </button>
-                    )}
-                  </div>
-                </div>
-
-                <div className="lg:col-span-7 space-y-4">
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    <div>
-                      <label
-                        htmlFor="admin-signer-name"
-                        className="block text-xs font-medium text-[#4B5D52] mb-1"
-                      >
-                        Họ tên người ký (tùy chọn)
-                      </label>
-                      <input
-                        id="admin-signer-name"
-                        type="text"
-                        value={draftSignerName}
-                        onChange={(e) => setDraftSignerName(e.target.value)}
-                        placeholder="VD: Nguyễn Văn A"
-                        className="w-full px-3.5 py-2.5 text-sm bg-white border border-[#D4DCD2] rounded-lg focus:outline-none focus:border-[#0F6A4A]"
-                      />
-                    </div>
-                    <div>
-                      <label
-                        htmlFor="admin-signer-role"
-                        className="block text-xs font-medium text-[#4B5D52] mb-1"
-                      >
-                        Chức vụ người ký (tùy chọn)
-                      </label>
-                      <input
-                        id="admin-signer-role"
-                        type="text"
-                        value={draftSignerRole}
-                        onChange={(e) => setDraftSignerRole(e.target.value)}
-                        placeholder="VD: BÍ THƯ LIÊN CHI ĐOÀN KHOA KINH TẾ"
-                        className="w-full px-3.5 py-2.5 text-sm bg-white border border-[#D4DCD2] rounded-lg focus:outline-none focus:border-[#0F6A4A]"
-                      />
-                    </div>
-                  </div>
-
-                  <button
-                    type="button"
-                    disabled={savingSig}
-                    onClick={() => void handleSaveSignature()}
-                    className="px-5 py-2.5 text-sm font-semibold text-white bg-[#0F6A4A] rounded-lg hover:bg-[#0B5339] disabled:opacity-60 transition-colors cursor-pointer"
-                  >
-                    {savingSig ? 'Đang lưu...' : 'Lưu chữ ký lên Chứng nhận'}
-                  </button>
-
-                  {sigNotice && (
-                    <p
-                      role="status"
-                      className="text-xs font-medium text-[#0F6A4A] bg-[#EDF5F0] border border-[#CBE4D6] rounded-lg px-4 py-2.5"
-                    >
-                      {sigNotice}
-                    </p>
-                  )}
-                </div>
-              </div>
-            </div>
-          </div>
-        )}
 
         {/* SUB-TAB 4: ADMIN DELEGATION & REVOCATION + STUDENT DIRECTORY */}
         {activeSubTab === 'admins_students' && (

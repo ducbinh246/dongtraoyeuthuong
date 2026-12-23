@@ -1,6 +1,15 @@
 import React, { useMemo, useState } from 'react';
 import { motion } from 'motion/react';
-import { Award, CheckCircle2, HeartHandshake, Lock, Search, Sparkles, Trash2 } from 'lucide-react';
+import {
+  ArrowLeft,
+  Award,
+  CheckCircle2,
+  HeartHandshake,
+  Lock,
+  Search,
+  Sparkles,
+  Trash2,
+} from 'lucide-react';
 import { CAMPAIGN_ASSETS, CAMPAIGN_FACULTY, CAMPAIGN_LOCATION, CAMPAIGN_NAME } from '../data/campaignData';
 import type { ContributionRecord, StudentRecord } from '../types/campaign';
 import {
@@ -8,7 +17,7 @@ import {
   CERTIFICATE_THRESHOLD_VND,
   formatVnd,
   isEligibleForCertificate,
-  lookupCertificateByStudentId,
+  lookupCertificatesByQuery,
 } from '../utils/campaignLogic';
 import { fetchStudentFromCloudByMssv } from '../services/campaignStore';
 
@@ -17,7 +26,6 @@ interface LeaderboardSectionProps {
   students: StudentRecord[];
   isAuthorizedAdmin?: boolean;
   onViewCertificate: (contribution: ContributionRecord) => void;
-  onStartContribute?: () => void;
   onDeleteContribution?: (contribution: ContributionRecord) => Promise<void>;
 }
 
@@ -26,11 +34,11 @@ export function LeaderboardSection({
   students,
   isAuthorizedAdmin = false,
   onViewCertificate,
-  onStartContribute,
   onDeleteContribution,
 }: LeaderboardSectionProps) {
   const [msvInput, setMsvInput] = useState('');
   const [submittedMsv, setSubmittedMsv] = useState('');
+  const [selectedCandidateKey, setSelectedCandidateKey] = useState<string | null>(null);
   const [cloudStudent, setCloudStudent] = useState<StudentRecord | null>(null);
   const [lookupLoading, setLookupLoading] = useState(false);
   const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
@@ -45,14 +53,37 @@ export function LeaderboardSection({
     [contributions],
   );
 
-  const certLookup = useMemo(() => {
+  const queryLookup = useMemo(() => {
     if (!submittedMsv) return null;
-    const base = lookupCertificateByStudentId(submittedMsv, students, contributions);
-    if (!base.matchedStudent && cloudStudent && cloudStudent.studentId === base.studentId) {
-      return { ...base, matchedStudent: cloudStudent };
+    const base = lookupCertificatesByQuery(submittedMsv, students, contributions);
+    if (
+      base.candidates.length === 0 &&
+      base.isMsvQuery &&
+      cloudStudent &&
+      cloudStudent.studentId.toUpperCase() === submittedMsv.trim().toUpperCase().replace(/\s+/g, '')
+    ) {
+      return lookupCertificatesByQuery(submittedMsv, [...students, cloudStudent], contributions);
     }
     return base;
   }, [submittedMsv, students, contributions, cloudStudent]);
+
+  const activeCandidate = useMemo(() => {
+    if (!queryLookup || queryLookup.candidates.length === 0) return null;
+    if (queryLookup.candidates.length === 1) return queryLookup.candidates[0];
+    if (selectedCandidateKey) {
+      return queryLookup.candidates.find((c) => c.key === selectedCandidateKey) || null;
+    }
+    return null;
+  }, [queryLookup, selectedCandidateKey]);
+
+  const certLookup = activeCandidate ? activeCandidate.lookupResult : null;
+
+  const formatShortDate = (iso: string): string => {
+    if (!iso) return '';
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return '';
+    return `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}/${d.getFullYear()}`;
+  };
 
   const handleLookupCertificate = async (e?: React.FormEvent, overrideMsv?: string) => {
     if (e) e.preventDefault();
@@ -60,13 +91,15 @@ export function LeaderboardSection({
     if (!raw) return;
     if (overrideMsv !== undefined) setMsvInput(overrideMsv);
     setSubmittedMsv(raw);
+    setSelectedCandidateKey(null);
     setCloudStudent(null);
 
-    const localResult = lookupCertificateByStudentId(raw, students, contributions);
-    if (!localResult.matchedStudent && localResult.studentId.length >= 3) {
+    const localResult = lookupCertificatesByQuery(raw, students, contributions);
+    const cleanedMsv = raw.toUpperCase().replace(/\s+/g, '').replace(/[^A-Z0-9_-]/g, '');
+    if (localResult.isMsvQuery && localResult.candidates.length === 0 && cleanedMsv.length >= 3) {
       setLookupLoading(true);
       try {
-        const fetched = await fetchStudentFromCloudByMssv(localResult.studentId);
+        const fetched = await fetchStudentFromCloudByMssv(cleanedMsv);
         if (fetched) setCloudStudent(fetched);
       } finally {
         setLookupLoading(false);
@@ -144,22 +177,23 @@ export function LeaderboardSection({
                 id="student-cert-lookup-heading"
                 className="font-display text-2xl sm:text-[1.65rem] font-bold text-[#15221B]"
               >
-                Tra cứu Mã số sinh viên (MSV) để nhận Giấy Chứng Nhận
+                Tra cứu MSV hoặc Họ và tên để nhận Giấy Chứng Nhận
               </h3>
               <p className="text-xs sm:text-sm text-[#4B5D52] leading-relaxed">
-                Bạn đã đóng góp trực tiếp tại {CAMPAIGN_LOCATION} hoặc ủng hộ nhiều lần? Chỉ cần
-                nhập đúng <strong>MSV</strong>, hệ thống sẽ tự động{' '}
-                <strong>cộng dồn toàn bộ các lượt đóng góp</strong> và mở khóa Giấy Chứng Nhận bản
-                ngang ngay khi tổng đạt từ <strong>{formatVnd(CERTIFICATE_THRESHOLD_VND)} trở lên</strong>.
+                Bạn đã đóng góp trực tiếp tại {CAMPAIGN_LOCATION} hoặc ủng hộ nhiều lần? Nhập{' '}
+                <strong>MSV</strong> hoặc <strong>Họ và tên</strong> (có hoặc không dấu). Nếu có
+                nhiều người trùng tên, hệ thống sẽ hiển thị <strong>MSV, lớp/khoa, số tiền &amp; mã đối chiếu</strong>{' '}
+                để bạn chọn đúng người và tải Giấy Chứng Nhận ngay khi tổng đạt từ{' '}
+                <strong>{formatVnd(CERTIFICATE_THRESHOLD_VND)} trở lên</strong>.
               </p>
             </div>
 
             <form
               onSubmit={(e) => void handleLookupCertificate(e)}
-              className="w-full lg:w-auto lg:min-w-[420px] space-y-2"
+              className="w-full lg:w-auto lg:min-w-[440px] space-y-2"
             >
               <label htmlFor="student-cert-msv-input" className="sr-only">
-                Nhập Mã số sinh viên (MSV) để tra Giấy Chứng Nhận
+                Nhập MSV hoặc Họ và tên để tra Giấy Chứng Nhận
               </label>
               <div className="flex flex-col sm:flex-row gap-2.5">
                 <div className="relative flex-1">
@@ -170,8 +204,8 @@ export function LeaderboardSection({
                     type="text"
                     value={msvInput}
                     onChange={(e) => setMsvInput(e.target.value)}
-                    placeholder="Nhập chính xác MSV (VD: 71731011001)..."
-                    className="w-full pl-10 pr-4 py-3 text-sm bg-white border border-[#B7DEC9] rounded-xl text-[#15221B] placeholder:text-[#7A8A80] focus:outline-none focus:border-[#0F6A4A] focus:ring-2 focus:ring-[#0F6A4A]/15 font-mono"
+                    placeholder="Nhập MSV hoặc Họ tên (VD: Lê Đức Bình, 71731011106)..."
+                    className="w-full pl-10 pr-4 py-3 text-sm bg-white border border-[#B7DEC9] rounded-xl text-[#15221B] placeholder:text-[#7A8A80] focus:outline-none focus:border-[#0F6A4A] focus:ring-2 focus:ring-[#0F6A4A]/15"
                   />
                 </div>
                 <button
@@ -183,170 +217,297 @@ export function LeaderboardSection({
                 </button>
               </div>
               <p className="text-[11px] text-[#5E7065]">
-                Hỗ trợ tự động nhận diện danh sách 314+ sinh viên K17 Khoa Kinh tế &amp; mọi MSV đã ghi nhận.
+                Hỗ trợ tìm tên không dấu, tự động phân biệt người trùng tên và cộng dồn mọi lượt cùng MSV.
               </p>
             </form>
           </div>
 
-          {submittedMsv && certLookup && (
+          {submittedMsv && queryLookup && (
             <div
               data-testid="student-cert-result"
-              className="mt-5 pt-5 border-t border-[#D7EAE0]"
+              className="mt-5 pt-5 border-t border-[#D7EAE0] space-y-4"
             >
               {lookupLoading ? (
-                <p className="text-sm text-[#4B5D52]">Đang đối chiếu Mã số sinh viên...</p>
-              ) : certLookup.studentId.length < 3 ? (
+                <p className="text-sm text-[#4B5D52]">Đang đối chiếu thông tin đóng góp...</p>
+              ) : queryLookup.tooShort ? (
                 <p className="text-sm text-[#B45309] font-medium">
-                  Vui lòng nhập Mã số sinh viên hợp lệ (tối thiểu 3 ký tự).
+                  Vui lòng nhập tối thiểu 2 ký tự họ tên hoặc MSV hợp lệ (tối thiểu 3 ký tự).
                 </p>
-              ) : certLookup.isEligible && certLookup.certificateRecord ? (
-                <div className="rounded-xl bg-[#EDF7F1] border border-[#9FD5B9] p-4 sm:p-5 space-y-4">
-                  <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-                    <div className="space-y-1">
-                      <div className="inline-flex items-center gap-1.5 text-xs font-bold text-[#0F6A4A]">
-                        <CheckCircle2 className="w-4 h-4 shrink-0" />
-                        <span>
-                          Chúc mừng! Tổng đóng góp của bạn đã đủ điều kiện nhận Giấy Chứng Nhận
-                        </span>
-                      </div>
-                      <h4 className="font-display text-xl sm:text-2xl font-bold text-[#15221B]">
-                        {certLookup.certificateRecord.donorName}
-                      </h4>
-                      <p className="text-xs sm:text-sm text-[#4B5D52]">
-                        MSV <span className="font-mono font-semibold text-[#15221B]">{certLookup.studentId}</span>
-                        {certLookup.certificateRecord.className
-                          ? ` · ${certLookup.certificateRecord.className}`
-                          : ''}
-                        {' · '}
-                        <strong className="text-[#0F6A4A] font-mono tabular-nums">
-                          {formatVnd(certLookup.totalAmount)}
-                        </strong>{' '}
-                        ({certLookup.contributionCount} lượt đã ghi nhận)
-                      </p>
-                    </div>
-
-                    <motion.button
-                      type="button"
-                      data-testid="student-open-cert-btn"
-                      whileHover={{ scale: 1.02 }}
-                      whileTap={{ scale: 0.97 }}
-                      onClick={() => onViewCertificate(certLookup.certificateRecord!)}
-                      className="inline-flex items-center justify-center gap-2 px-5 py-3 text-sm font-bold text-white bg-[#0F6A4A] rounded-xl hover:bg-[#0B5339] shadow-sm transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-                    >
-                      <Award className="w-4 h-4 text-[#FACC15]" />
-                      Nhận & Tải Giấy Chứng Nhận (PNG)
-                    </motion.button>
-                  </div>
-
-                  {/* Brief breakdown of recorded direct & online turns for this MSV */}
-                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 pt-2 border-t border-[#CBE4D6]">
-                    {certLookup.matchedContributions.map((item) => (
-                      <div
-                        key={item.id}
-                        className="bg-white/90 border border-[#D4E8DC] rounded-lg px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs"
-                      >
-                        <div className="min-w-0">
-                          <p className="font-semibold text-[#15221B] truncate">{item.itemsSummary}</p>
-                          <p className="text-[11px] text-[#5E7065] font-mono mt-0.5">{item.pickupCode}</p>
-                        </div>
-                        <span className="font-mono font-bold text-[#0F6A4A] tabular-nums shrink-0">
-                          {formatVnd(item.amount)}
-                        </span>
-                      </div>
-                    ))}
-                  </div>
+              ) : queryLookup.candidates.length === 0 ? (
+                <div className="rounded-xl bg-white border border-[#E2E7E0] p-4 sm:p-5 space-y-1">
+                  <p className="text-sm font-semibold text-[#15221B]">
+                    Chưa tìm thấy thông tin phù hợp cho{' '}
+                    <span className="text-[#0F6A4A]">“{queryLookup.query}”</span>
+                  </p>
+                  <p className="text-xs text-[#4B5D52] leading-relaxed">
+                    Bạn hãy thử nhập chính xác <strong>MSV</strong> hoặc kiểm tra lại họ tên đầy đủ.
+                    Nếu bạn vừa ủng hộ trực tiếp tại {CAMPAIGN_LOCATION}, vui lòng đợi Ban Tổ Chức cập
+                    nhật danh sách lên hệ thống.
+                  </p>
                 </div>
-              ) : certLookup.totalAmount > 0 ? (
-                <div className="rounded-xl bg-[#FFFBEB] border border-[#FDE68A] p-4 sm:p-5 space-y-3">
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                    <div>
-                      <p className="text-xs font-bold text-[#92400E] inline-flex items-center gap-1.5">
-                        <Sparkles className="w-3.5 h-3.5 text-[#D97706]" />
-                        Đã ghi nhận {certLookup.contributionCount} lượt cho MSV{' '}
-                        <span className="font-mono">{certLookup.studentId}</span>
-                      </p>
-                      <p className="font-display text-lg font-bold text-[#15221B] mt-0.5">
-                        {certLookup.matchedStudent?.fullName ||
-                          certLookup.matchedContributions[0]?.donorName}
-                      </p>
-                      <p className="text-xs sm:text-sm text-[#92400E] mt-1">
-                        Tổng hiện tại:{' '}
-                        <strong className="font-mono">{formatVnd(certLookup.totalAmount)}</strong> — Ủng hộ
-                        thêm{' '}
-                        <strong className="font-mono">{formatVnd(certLookup.remainingAmount)}</strong>{' '}
-                        nữa để nhận Giấy Chứng Nhận Nhà Hảo Tâm.
-                      </p>
-                    </div>
-                    <div className="flex flex-wrap items-center gap-2 shrink-0">
-                      {onStartContribute && (
-                        <button
-                          type="button"
-                          onClick={onStartContribute}
-                          className="px-4 py-2 text-xs font-semibold text-white bg-[#0F6A4A] rounded-lg hover:bg-[#0B5339] transition-colors cursor-pointer"
-                        >
-                          Ủng hộ thêm ngay
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                  <div className="space-y-1">
-                    <div className="h-2 w-full rounded-full bg-[#FDE68A]/70 overflow-hidden">
-                      <div
-                        className="h-full rounded-full bg-[#D97706] transition-all duration-500"
-                        style={{ width: `${Math.max(certLookup.progressPct, 6)}%` }}
-                      />
-                    </div>
-                    <div className="flex items-center justify-between text-[11px] font-mono text-[#92400E] tabular-nums">
-                      <span>{formatVnd(certLookup.totalAmount)}</span>
-                      <span>
-                        Mốc chứng nhận: {formatVnd(CERTIFICATE_THRESHOLD_VND)} ({certLookup.progressPct}%)
-                      </span>
-                    </div>
-                  </div>
-                </div>
-              ) : (
-                <div className="rounded-xl bg-white border border-[#E2E7E0] p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                  <div className="space-y-1">
-                    {certLookup.matchedStudent ? (
-                      <>
-                        <p className="text-xs font-semibold text-[#0F6A4A]">
-                          Đã tìm thấy hồ sơ sinh viên · MSV{' '}
-                          <span className="font-mono">{certLookup.matchedStudent.studentId}</span>
-                        </p>
-                        <p className="font-display text-lg font-bold text-[#15221B]">
-                          {certLookup.matchedStudent.fullName}{' '}
-                          <span className="text-xs font-normal text-[#5E7065]">
-                            ({[certLookup.matchedStudent.className, certLookup.matchedStudent.faculty]
-                              .filter(Boolean)
-                              .join(' · ')})
-                          </span>
-                        </p>
-                      </>
-                    ) : (
-                      <p className="text-sm font-semibold text-[#15221B]">
-                        Chưa tìm thấy giao dịch nào cho MSV{' '}
-                        <span className="font-mono text-[#0F6A4A]">{certLookup.studentId}</span>
-                      </p>
-                    )}
-                    <p className="text-xs text-[#4B5D52] leading-relaxed">
-                      Hiện chưa có lượt đóng góp nào được ghi nhận cho mã sinh viên này. Nếu bạn vừa
-                      ủng hộ trực tiếp tại {CAMPAIGN_LOCATION}, vui lòng đợi Ban Tổ Chức cập nhật lên
-                      hệ thống (hoặc gửi MSV cho tình nguyện viên tại quầy để cộng dồn nhận Chứng Nhận).
+              ) : queryLookup.candidates.length > 1 && !activeCandidate ? (
+                <div
+                  data-testid="lookup-disambiguation-list"
+                  className="space-y-3"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="text-xs sm:text-sm font-semibold text-[#15221B]">
+                      Tìm thấy{' '}
+                      <span className="text-[#0F6A4A] font-bold">
+                        {queryLookup.candidates.length} người
+                      </span>{' '}
+                      khớp với “{queryLookup.query}”. Vui lòng đối chiếu MSV, lớp/khoa, số tiền và mã
+                      xác nhận để chọn đúng người:
                     </p>
                   </div>
-                  <div className="flex flex-wrap items-center gap-2 shrink-0">
-                    {onStartContribute && (
-                      <button
-                        type="button"
-                        onClick={onStartContribute}
-                        className="px-4 py-2 text-xs font-semibold text-white bg-[#0F6A4A] rounded-lg hover:bg-[#0B5339] transition-colors whitespace-nowrap cursor-pointer"
-                      >
-                        Ủng hộ ngay (VietQR)
-                      </button>
-                    )}
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                    {queryLookup.candidates.map((cand) => {
+                      const shortDate = formatShortDate(cand.latestDateIso);
+                      return (
+                        <button
+                          key={cand.key}
+                          type="button"
+                          data-testid={`lookup-candidate-${cand.studentId || cand.key}`}
+                          onClick={() => setSelectedCandidateKey(cand.key)}
+                          className="text-left rounded-xl border border-[#CBE4D6] bg-white hover:border-[#0F6A4A] hover:bg-[#F4FBF7] p-4 transition-colors cursor-pointer flex flex-col justify-between gap-3 shadow-xs"
+                        >
+                          <div className="space-y-1.5">
+                            <div className="flex items-start justify-between gap-3">
+                              <h4 className="font-display text-lg font-bold text-[#15221B] leading-snug">
+                                {cand.donorName}
+                              </h4>
+                              <span
+                                className={`font-mono text-sm font-bold tabular-nums whitespace-nowrap ${
+                                  cand.isEligible
+                                    ? 'text-[#0F6A4A]'
+                                    : cand.totalAmount > 0
+                                    ? 'text-[#B45309]'
+                                    : 'text-[#5E7065]'
+                                }`}
+                              >
+                                {formatVnd(cand.totalAmount)}
+                              </span>
+                            </div>
+
+                            <div className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-[#4B5D52]">
+                              <span>
+                                MSV:{' '}
+                                <strong className="font-mono text-[#15221B]">
+                                  {cand.studentId || 'Chưa ghi nhận'}
+                                </strong>
+                              </span>
+                              {cand.className && (
+                                <span>
+                                  Lớp/Khoa:{' '}
+                                  <strong className="text-[#15221B]">{cand.className}</strong>
+                                </span>
+                              )}
+                            </div>
+
+                            {cand.contributionCount > 0 ? (
+                              <div className="text-[11px] text-[#5E7065] space-y-0.5 pt-0.5">
+                                <p>
+                                  {cand.contributionCount} lượt ghi nhận
+                                  {shortDate ? ` · Gần nhất ${shortDate}` : ''}
+                                  {cand.pickupCodes.length > 0
+                                    ? ` · Mã: ${cand.pickupCodes.slice(0, 2).join(', ')}`
+                                    : ''}
+                                </p>
+                                {cand.latestSummary && (
+                                  <p className="truncate">{cand.latestSummary}</p>
+                                )}
+                              </div>
+                            ) : (
+                              <p className="text-[11px] text-[#7A8A80]">
+                                Có trong danh bạ sinh viên · Chưa có lượt đóng góp được ghi nhận
+                              </p>
+                            )}
+                          </div>
+
+                          <div className="flex items-center justify-between gap-2 pt-2 border-t border-[#E6EFEA] text-xs font-semibold">
+                            <span
+                              className={
+                                cand.isEligible
+                                  ? 'text-[#0F6A4A] inline-flex items-center gap-1'
+                                  : cand.totalAmount > 0
+                                  ? 'text-[#B45309]'
+                                  : 'text-[#5E7065]'
+                              }
+                            >
+                              {cand.isEligible
+                                ? 'Đủ điều kiện nhận chứng nhận'
+                                : cand.totalAmount > 0
+                                ? 'Chưa đủ mốc 50.000 đ'
+                                : 'Chưa phát sinh đóng góp'}
+                            </span>
+                            <span className="text-[#0F6A4A] whitespace-nowrap">
+                              {cand.isEligible ? 'Xem chứng nhận →' : 'Chọn xem →'}
+                            </span>
+                          </div>
+                        </button>
+                      );
+                    })}
                   </div>
                 </div>
-              )}
+              ) : certLookup && activeCandidate ? (
+                <div className="space-y-3">
+                  {queryLookup.candidates.length > 1 && (
+                    <button
+                      type="button"
+                      data-testid="lookup-back-to-candidates-btn"
+                      onClick={() => setSelectedCandidateKey(null)}
+                      className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#0F6A4A] hover:underline cursor-pointer"
+                    >
+                      <ArrowLeft className="w-3.5 h-3.5" />
+                      Quay lại danh sách {queryLookup.candidates.length} người trùng tên
+                    </button>
+                  )}
+
+                  {certLookup.isEligible && certLookup.certificateRecord ? (
+                    <div className="rounded-xl bg-[#EDF7F1] border border-[#9FD5B9] p-4 sm:p-5 space-y-4">
+                      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+                        <div className="space-y-1">
+                          <div className="inline-flex items-center gap-1.5 text-xs font-bold text-[#0F6A4A]">
+                            <CheckCircle2 className="w-4 h-4 shrink-0" />
+                            <span>
+                              Chúc mừng! Tổng đóng góp của bạn đã đủ điều kiện nhận Giấy Chứng Nhận
+                            </span>
+                          </div>
+                          <h4 className="font-display text-xl sm:text-2xl font-bold text-[#15221B]">
+                            {certLookup.certificateRecord.donorName}
+                          </h4>
+                          <p className="text-xs sm:text-sm text-[#4B5D52]">
+                            {certLookup.studentId ? (
+                              <>
+                                MSV{' '}
+                                <span className="font-mono font-semibold text-[#15221B]">
+                                  {certLookup.studentId}
+                                </span>
+                              </>
+                            ) : (
+                              'Nhà hảo tâm'
+                            )}
+                            {certLookup.certificateRecord.className
+                              ? ` · ${certLookup.certificateRecord.className}`
+                              : ''}
+                            {' · '}
+                            <strong className="text-[#0F6A4A] font-mono tabular-nums">
+                              {formatVnd(certLookup.totalAmount)}
+                            </strong>{' '}
+                            ({certLookup.contributionCount} lượt đã ghi nhận)
+                          </p>
+                        </div>
+
+                        <motion.button
+                          type="button"
+                          data-testid="student-open-cert-btn"
+                          whileHover={{ scale: 1.02 }}
+                          whileTap={{ scale: 0.97 }}
+                          onClick={() => onViewCertificate(certLookup.certificateRecord!)}
+                          className="inline-flex items-center justify-center gap-2 px-5 py-3 text-sm font-bold text-white bg-[#0F6A4A] rounded-xl hover:bg-[#0B5339] shadow-sm transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                        >
+                          <Award className="w-4 h-4 text-[#FACC15]" />
+                          Nhận &amp; Tải Giấy Chứng Nhận (PNG)
+                        </motion.button>
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 pt-2 border-t border-[#CBE4D6]">
+                        {certLookup.matchedContributions.map((item) => (
+                          <div
+                            key={item.id}
+                            className="bg-white/90 border border-[#D4E8DC] rounded-lg px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs"
+                          >
+                            <div className="min-w-0">
+                              <p className="font-semibold text-[#15221B] truncate">{item.itemsSummary}</p>
+                              <p className="text-[11px] text-[#5E7065] font-mono mt-0.5">
+                                {item.pickupCode}
+                                {formatShortDate(item.createdAtIso)
+                                  ? ` · ${formatShortDate(item.createdAtIso)}`
+                                  : ''}
+                              </p>
+                            </div>
+                            <span className="font-mono font-bold text-[#0F6A4A] tabular-nums shrink-0">
+                              {formatVnd(item.amount)}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  ) : certLookup.totalAmount > 0 ? (
+                    <div className="rounded-xl bg-[#FFFBEB] border border-[#FDE68A] p-4 sm:p-5 space-y-3">
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                        <div>
+                          <p className="text-xs font-bold text-[#92400E] inline-flex items-center gap-1.5">
+                            <Sparkles className="w-3.5 h-3.5 text-[#D97706]" />
+                            Đã ghi nhận {certLookup.contributionCount} lượt
+                            {certLookup.studentId ? (
+                              <>
+                                {' '}
+                                cho MSV <span className="font-mono">{certLookup.studentId}</span>
+                              </>
+                            ) : null}
+                          </p>
+                          <p className="font-display text-lg font-bold text-[#15221B] mt-0.5">
+                            {activeCandidate.donorName}
+                            {activeCandidate.className ? (
+                              <span className="text-xs font-normal text-[#5E7065] ml-2">
+                                ({activeCandidate.className})
+                              </span>
+                            ) : null}
+                          </p>
+                          <p className="text-xs sm:text-sm text-[#92400E] mt-1">
+                            Tổng hiện tại:{' '}
+                            <strong className="font-mono">{formatVnd(certLookup.totalAmount)}</strong>{' '}
+                            — Cần cộng dồn thêm{' '}
+                            <strong className="font-mono">
+                              {formatVnd(certLookup.remainingAmount)}
+                            </strong>{' '}
+                            nữa để đạt mốc nhận Giấy Chứng Nhận Nhà Hảo Tâm.
+                          </p>
+                        </div>
+                      </div>
+                      <div className="space-y-1">
+                        <div className="h-2 w-full rounded-full bg-[#FDE68A]/70 overflow-hidden">
+                          <div
+                            className="h-full rounded-full bg-[#D97706] transition-all duration-500"
+                            style={{ width: `${Math.max(certLookup.progressPct, 6)}%` }}
+                          />
+                        </div>
+                        <div className="flex items-center justify-between text-[11px] font-mono text-[#92400E] tabular-nums">
+                          <span>{formatVnd(certLookup.totalAmount)}</span>
+                          <span>
+                            Mốc chứng nhận: {formatVnd(CERTIFICATE_THRESHOLD_VND)} (
+                            {certLookup.progressPct}%)
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="rounded-xl bg-white border border-[#E2E7E0] p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                      <div className="space-y-1">
+                        <p className="text-xs font-semibold text-[#0F6A4A]">
+                          Đã tìm thấy hồ sơ sinh viên · MSV{' '}
+                          <span className="font-mono">{activeCandidate.studentId}</span>
+                        </p>
+                        <p className="font-display text-lg font-bold text-[#15221B]">
+                          {activeCandidate.donorName}{' '}
+                          {activeCandidate.className && (
+                            <span className="text-xs font-normal text-[#5E7065]">
+                              ({activeCandidate.className})
+                            </span>
+                          )}
+                        </p>
+                        <p className="text-xs text-[#4B5D52] leading-relaxed">
+                          Hiện chưa có lượt đóng góp nào được ghi nhận cho hồ sơ này. Nếu bạn vừa
+                          ủng hộ trực tiếp tại {CAMPAIGN_LOCATION}, vui lòng đợi Ban Tổ Chức cập nhật
+                          lên hệ thống (hoặc gửi MSV cho tình nguyện viên tại quầy để cộng dồn nhận
+                          Chứng Nhận).
+                        </p>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              ) : null}
             </div>
           )}
         </section>
@@ -369,7 +530,7 @@ export function LeaderboardSection({
               <p className="text-sm text-[#4B5D52] leading-relaxed">
                 Để đảm bảo quyền riêng tư, họ tên và danh sách chi tiết người ủng hộ chỉ hiển thị
                 với <strong className="text-[#15221B]">Quản trị viên Ban Tổ Chức</strong>. Bạn vẫn
-                có thể nhập chính xác <strong className="text-[#15221B]">Mã số sinh viên (MSV)</strong>{' '}
+                có thể nhập <strong className="text-[#15221B]">MSV hoặc Họ và tên</strong>{' '}
                 ở khung phía trên để tra cứu đóng góp của riêng mình và tải Giấy Chứng Nhận.
               </p>
             </div>
@@ -381,17 +542,8 @@ export function LeaderboardSection({
                 }}
                 className="px-4 py-2.5 text-sm font-semibold text-[#0F6A4A] bg-[#EDF5F0] border border-[#B7DEC9] rounded-lg hover:bg-[#DFF0E6] transition-colors cursor-pointer"
               >
-                Tra cứu bằng MSV của tôi
+                Tra cứu bằng MSV / Họ tên
               </button>
-              {onStartContribute && (
-                <button
-                  type="button"
-                  onClick={onStartContribute}
-                  className="px-5 py-2.5 text-sm font-semibold text-white bg-[#0F6A4A] rounded-lg hover:bg-[#0B5339] transition-colors cursor-pointer"
-                >
-                  Ủng hộ &amp; Nhận Giấy Chứng Nhận
-                </button>
-              )}
             </div>
           </motion.div>
         ) : contributions.length === 0 ? (
@@ -414,19 +566,6 @@ export function LeaderboardSection({
                 đóng góp trực tiếp đầu tiên được ghi nhận.
               </p>
             </div>
-            {onStartContribute && (
-              <div className="pt-2">
-                <motion.button
-                  type="button"
-                  whileHover={{ scale: 1.02 }}
-                  whileTap={{ scale: 0.97 }}
-                  onClick={onStartContribute}
-                  className="px-5 py-2.5 text-sm font-semibold text-white bg-[#0F6A4A] rounded-lg hover:bg-[#0B5339] transition-colors cursor-pointer"
-                >
-                  Ủng hộ & Nhận Giấy Chứng Nhận (từ 50.000 đ trở lên)
-                </motion.button>
-              </div>
-            )}
           </motion.div>
         ) : (
           <div data-testid="leaderboard-admin-list" className="space-y-6">

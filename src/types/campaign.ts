@@ -183,6 +183,37 @@ export interface DirectBuyerImportResult {
   certificateEligibleCount: number;
 }
 
+export interface CertificateLookupCandidate {
+  key: string;
+  donorName: string;
+  studentId: string;
+  className: string;
+  totalAmount: number;
+  contributionCount: number;
+  latestSummary: string;
+  latestDateIso: string;
+  pickupCodes: string[];
+  isEligible: boolean;
+  lookupResult: StudentCertificateLookupResult;
+}
+
+export interface CertificateQueryLookupResult {
+  query: string;
+  isMsvQuery: boolean;
+  tooShort: boolean;
+  exactMatch: CertificateLookupCandidate | null;
+  candidates: CertificateLookupCandidate[];
+}
+
+export interface AiExtractedContributionItem {
+  studentId?: string;
+  donorName: string;
+  className?: string;
+  amount: number;
+  note?: string;
+  paymentChannel?: string;
+}
+
 export type ProofCategory = 'handover' | 'finance' | 'booth' | 'other';
 
 export interface ProofPhotoRecord {

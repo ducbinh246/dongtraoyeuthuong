@@ -11,7 +11,6 @@ import {
   Check,
   Copy,
   Download,
-  PenLine,
   RotateCcw,
   Search,
   SlidersHorizontal,
@@ -52,7 +51,6 @@ interface CertificateModalProps {
   certificateConfig: CertificateConfig;
   students?: StudentRecord[];
   onClose: () => void;
-  onOpenAdminSignature?: () => void;
 }
 
 const STYLE_STORAGE_KEY = 'dtyt_certificate_style_v2';
@@ -75,7 +73,6 @@ export function CertificateModal({
   certificateConfig,
   students = [],
   onClose,
-  onOpenAdminSignature,
 }: CertificateModalProps) {
   const [copiedCode, setCopiedCode] = useState(false);
   const [downloading, setDownloading] = useState(false);
@@ -931,17 +928,6 @@ export function CertificateModal({
                 ? `Đã sao chép ${contribution.pickupCode}`
                 : `Sao chép mã ${contribution.pickupCode}`}
             </button>
-
-            {onOpenAdminSignature && (
-              <button
-                type="button"
-                onClick={onOpenAdminSignature}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2.5 text-xs font-semibold text-[#0F6A4A] bg-[#EDF5F0] rounded-lg hover:bg-[#DCECE3] transition-colors cursor-pointer"
-              >
-                <PenLine className="w-3.5 h-3.5" />
-                {certificateConfig.signatureDataUrl ? 'Đổi chữ ký BTC' : 'Tải chữ ký BTC (Quản trị)'}
-              </button>
-            )}
           </div>
 
           <div className="flex items-center gap-3">

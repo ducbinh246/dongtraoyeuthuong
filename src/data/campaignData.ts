@@ -110,10 +110,10 @@ export const HOME_HIGHLIGHT_GALLERY = [
   },
   {
     id: 'home-buyers',
-    title: 'Quét VietQR ủng hộ trực tiếp & minh bạch',
+    title: 'Đón tiếp & ghi nhận đóng góp minh bạch',
     caption: 'Tình nguyện viên Khoa Kinh tế trực tiếp đón tiếp sinh viên',
     imageUrl: CAMPAIGN_ASSETS.boothBuyers,
-    imageAlt: 'Tình nguyện viên Khoa Kinh tế đón tiếp và hướng dẫn sinh viên quét mã VietQR ủng hộ chiến dịch',
+    imageAlt: 'Tình nguyện viên Khoa Kinh tế đón tiếp và hướng dẫn sinh viên ủng hộ chiến dịch',
   },
   {
     id: 'home-drinks',
@@ -158,7 +158,7 @@ export const INSPIRING_STORIES: InspiringStory[] = [
     imageAlt: 'Đông đảo sinh viên Học viện Chính sách và Phát triển tham gia hưởng ứng chiến dịch Đông trao yêu thương',
     fullText: [
       'Ngay từ những ngày đầu tháng 12, điểm gây quỹ "Đông trao yêu thương" tại Sảnh tầng 1, Tòa C đã trở thành nơi kết nối những tấm lòng thiện nguyện của sinh viên Học viện Chính sách và Phát triển.',
-      'Mọi khoản đóng góp trực tiếp hay chuyển khoản qua VietQR đều được trân trọng ghi nhận minh bạch trên hệ thống cộng đồng, góp phần chuẩn bị áo ấm và những suất cơm nóng cho các em học sinh vùng cao.',
+      'Mọi khoản đóng góp trực tiếp đều được trân trọng ghi nhận minh bạch trên hệ thống cộng đồng, góp phần chuẩn bị áo ấm và những suất cơm nóng cho các em học sinh vùng cao.',
       'Đặc biệt, các khoản ủng hộ hoặc tổng đóng góp cộng dồn theo Mã số sinh viên từ 50.000 đ trở lên sẽ được trân trọng trao tặng Giấy Chứng Nhận Nhà Hảo Tâm mang tên riêng.',
     ],
   },
@@ -171,10 +171,10 @@ export const INSPIRING_STORIES: InspiringStory[] = [
       'Tranh thủ từng khung giờ trống giữa các ca học, đội ngũ tình nguyện viên Khoa Kinh tế thay phiên nhau đón tiếp, ghi nhận mã sinh viên và cập nhật đóng góp để không một tấm lòng nào bị bỏ lỡ.',
     metricHighlight: 'Gần 50 tình nguyện viên Khoa Kinh tế trực luân phiên suốt 17 ngày',
     imageUrl: CAMPAIGN_ASSETS.boothBuyers,
-    imageAlt: 'Tình nguyện viên Khoa Kinh tế tận tình hướng dẫn sinh viên quét mã VietQR ủng hộ chiến dịch',
+    imageAlt: 'Tình nguyện viên Khoa Kinh tế tận tình hướng dẫn sinh viên tham gia chiến dịch',
     fullText: [
       'Phía sau những bức ảnh rạng rỡ tại sảnh Tòa C là biết bao buổi tối các bạn sinh viên Khoa Kinh tế cùng nhau kiểm đếm kinh phí, phân loại quà ấm và chuẩn bị chuyến hành trình lên bản xa.',
-      'Với hình thức ủng hộ trực tuyến qua VietQR và sinh mã đối chiếu ngẫu nhiên (DTYT-XXXXXX), các bạn sinh viên có thể đóng góp nhanh chóng, xem lại bảng vinh danh và tra cứu Giấy Chứng Nhận theo MSV mọi lúc.',
+      'Mọi đóng góp được ghi nhận cùng mã đối chiếu ngẫu nhiên (DTYT-XXXXXX) để các bạn sinh viên có thể tra cứu Giấy Chứng Nhận theo MSV mọi lúc.',
       'Tất cả nguồn quỹ thu được sẽ được Ban Chấp Hành Liên chi Đoàn Khoa Kinh tế tổng hợp minh bạch và mang lên trao tận tay các em học sinh vùng cao trong chuyến thiện nguyện cuối năm.',
     ],
   },
@@ -184,14 +184,14 @@ export const INSPIRING_STORIES: InspiringStory[] = [
     dateLabel: 'Minh bạch 100%',
     title: 'Quản trị chặt chẽ — Tri ân xứng đáng mọi tấm lòng đồng hành',
     summary:
-      'Hệ thống phân tách rõ chế độ Người dùng và Cổng Quản trị viên (chỉ Ban Tổ Chức mới xem được danh sách tên người đóng góp, đối chiếu giao dịch, xóa bản ghi không hợp lệ, tải mã QR và phân quyền quản trị viên).',
+      'Hệ thống phân tách rõ chế độ Người dùng và Cổng Quản trị viên (chỉ Ban Tổ Chức mới xem được danh sách tên người đóng góp, đối chiếu giao dịch, xóa bản ghi không hợp lệ và phân quyền quản trị viên).',
     metricHighlight: 'Cấp Giấy Chứng Nhận Nhà Hảo Tâm bản ngang cho đóng góp từ 50.000 đ trở lên',
     imageUrl: CAMPAIGN_ASSETS.boothPacking,
     imageAlt: 'Tình nguyện viên cẩn thận chuẩn bị quà cho các em nhỏ vùng cao',
     fullText: [
       'Để đảm bảo an toàn thông tin và sự minh bạch cho toàn chiến dịch "Đông trao yêu thương", hệ thống tách biệt hoàn toàn không gian trải nghiệm dành cho Người dùng và Cổng Quản trị viên dành riêng cho Ban Tổ Chức.',
-      'Người dùng có thể khám phá hành trình thiện nguyện, ủng hộ trực tiếp qua mã QR thanh toán và nhận ngay Giấy Chứng Nhận Nhà Hảo Tâm bản ngang sắc nét với mọi khoản đóng góp từ 50.000 đ trở lên.',
-      'Ban Tổ Chức sau khi đăng nhập tài khoản Quản trị viên được phân quyền sẽ xem danh sách người đóng góp, đối chiếu giao dịch theo MSV/mã đối chiếu, quản lý/xóa các lượt không hợp lệ, thay đổi mã QR thanh toán và chỉ định thêm hoặc thu hồi quyền quản trị viên.',
+      'Người dùng có thể khám phá hành trình thiện nguyện, tra cứu đóng góp theo MSV và nhận ngay Giấy Chứng Nhận Nhà Hảo Tâm bản ngang sắc nét với mọi khoản đóng góp từ 50.000 đ trở lên.',
+      'Ban Tổ Chức sau khi đăng nhập tài khoản Quản trị viên được phân quyền sẽ xem danh sách người đóng góp, đối chiếu giao dịch theo MSV/mã đối chiếu, quản lý/xóa các lượt không hợp lệ và chỉ định thêm hoặc thu hồi quyền quản trị viên.',
     ],
   },
 ];

@@ -14,12 +14,10 @@ import {
 import { CERTIFICATE_THRESHOLD_VND, formatVnd } from '../utils/campaignLogic';
 
 interface HeroSectionProps {
-  onStartDirectDonation: () => void;
   onOpenCertificateLookup?: () => void;
 }
 
 export function HeroSection({
-  onStartDirectDonation,
   onOpenCertificateLookup,
 }: HeroSectionProps) {
   const [activeSceneIdx, setActiveSceneIdx] = useState(0);
@@ -98,9 +96,7 @@ export function HeroSection({
               transition={{ duration: 0.35, delay: 0.08 }}
               className="text-base sm:text-lg text-white/92 leading-relaxed max-w-2xl lg:max-w-3xl [text-wrap:pretty] mb-7"
             >
-              Chung tay{' '}
-              <span className="whitespace-nowrap">ủng hộ</span> trực tuyến qua VietQR hoặc đóng góp
-              trực tiếp tại{' '}
+              Hành trình thiện nguyện được tổ chức trực tiếp tại{' '}
               <strong className="font-semibold text-[#FEF3C7] sm:whitespace-nowrap">
                 Sảnh tầng 1, Tòa C, <span className="whitespace-nowrap">Học viện</span> Chính sách và Phát triển
               </strong>
@@ -111,36 +107,26 @@ export function HeroSection({
               </span>
             </motion.p>
 
-            <motion.div
-              initial={{ opacity: 0, y: 12 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.35, delay: 0.12 }}
-              className="flex flex-wrap items-center gap-3.5"
-            >
-              <motion.button
-                type="button"
-                whileHover={{ scale: 1.02, y: -1 }}
-                whileTap={{ scale: 0.97 }}
-                onClick={onStartDirectDonation}
-                className="inline-flex items-center gap-2 px-6 py-3.5 text-sm sm:text-base font-bold text-[#0F241A] bg-[#FACC15] rounded-xl hover:bg-[#FDE047] shadow-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            {onOpenCertificateLookup && (
+              <motion.div
+                initial={{ opacity: 0, y: 12 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.35, delay: 0.12 }}
+                className="flex flex-wrap items-center gap-3.5"
               >
-                Ủng hộ trực tiếp (VietQR)
-                <ArrowRight className="w-4 h-4" />
-              </motion.button>
-
-              {onOpenCertificateLookup && (
                 <motion.button
                   type="button"
                   data-testid="hero-lookup-cert-btn"
                   whileHover={{ scale: 1.02, y: -1 }}
                   whileTap={{ scale: 0.97 }}
                   onClick={onOpenCertificateLookup}
-                  className="inline-flex items-center gap-2 px-5 py-3.5 text-sm sm:text-base font-semibold text-white bg-white/18 backdrop-blur-md border border-white/35 rounded-xl hover:bg-white/28 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                  className="inline-flex items-center gap-2 px-6 py-3.5 text-sm sm:text-base font-bold text-[#0F241A] bg-[#FACC15] rounded-xl hover:bg-[#FDE047] shadow-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                 >
                   Tra MSV nhận chứng nhận
+                  <ArrowRight className="w-4 h-4" />
                 </motion.button>
-              )}
-            </motion.div>
+              </motion.div>
+            )}
 
             <motion.div
               initial={{ opacity: 0 }}

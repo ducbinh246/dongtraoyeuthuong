@@ -18,33 +18,26 @@ import {
   CAMPAIGN_LOCATION,
   CAMPAIGN_NAME,
   CAMPAIGN_UNIVERSITY,
-  DEFAULT_PAYMENT_QR_CONFIG,
+  DEFAULT_CERTIFICATE_CONFIG,
 } from './data/campaignData';
 import type {
   AdminUserRecord,
   AppRoleMode,
   AppSectionTab,
-  CertificateConfig,
   ContributionRecord,
-  ContributionType,
   ParsedDirectBuyerRow,
-  PaymentMethod,
-  PaymentQrConfig,
   PickupStatus,
   StudentRecord,
 } from './types/campaign';
 import {
   batchRecordDirectBoothPurchases,
   checkCurrentUserCloudAdminDoc,
-  createContributionRecord,
   deleteContributionRecord,
   getInitialStudents,
   grantAdminRole,
   loadHiddenContributionIds,
-  loadLocalCertificateConfig,
   loadLocalContributions,
   loadLocalDelegatedAdmins,
-  loadLocalPaymentQrConfig,
   loadLocalStatusOverrides,
   markOrderPickedUp,
   mergeAdmins,
@@ -52,9 +45,6 @@ import {
   mergeStudents,
   recordDirectBoothPurchase,
   revokeAdminRole,
-  saveCertificateConfig,
-  savePaymentQrConfig,
-  subscribeCampaignSetting,
   subscribeDelegatedAdmins,
   subscribePublicContributions,
   uploadStudentsDirectory,
@@ -73,7 +63,6 @@ import { StoriesSection } from './components/StoriesSection';
 import { LeaderboardSection } from './components/LeaderboardSection';
 import { AdminPortalSection, type AdminSubTab } from './components/AdminPortalSection';
 import { AccountAuthModal } from './components/AccountAuthModal';
-import { CheckoutDrawer } from './components/CheckoutDrawer';
 import { CertificateModal } from './components/CertificateModal';
 import { OrderReceiptModal } from './components/OrderReceiptModal';
 import { MusicPlayerBar } from './components/MusicPlayerBar';
@@ -104,13 +93,6 @@ function CampaignAppContent() {
     loadLocalDelegatedAdmins(),
   );
 
-  // Admin-managed certificate signature and custom payment QR
-  const [certificateConfig, setCertificateConfig] = useState<CertificateConfig>(() =>
-    loadLocalCertificateConfig(),
-  );
-  const [paymentQrConfig, setPaymentQrConfig] = useState<PaymentQrConfig>(() =>
-    loadLocalPaymentQrConfig(),
-  );
   const [hiddenContributionIds, setHiddenContributionIds] = useState<string[]>(() =>
     loadHiddenContributionIds(),
   );
@@ -118,8 +100,6 @@ function CampaignAppContent() {
   const [activeTab, setActiveTab] = useState<AppSectionTab>('home');
   const [roleMode, setRoleMode] = useState<AppRoleMode>('user');
   const [adminSubTab, setAdminSubTab] = useState<AdminSubTab>('lookup');
-  const [checkoutOpen, setCheckoutOpen] = useState(false);
-  const [checkoutDirectAmount, setCheckoutDirectAmount] = useState<number>(50_000);
   const [activeCertificate, setActiveCertificate] = useState<ContributionRecord | null>(null);
   const [activeReceipt, setActiveReceipt] = useState<ContributionRecord | null>(null);
 
@@ -188,33 +168,8 @@ function CampaignAppContent() {
       },
     );
 
-    const unsubCert = subscribeCampaignSetting<CertificateConfig>('certificate', (remoteCert) => {
-      if (remoteCert && typeof remoteCert === 'object') {
-        setCertificateConfig({
-          signatureDataUrl: remoteCert.signatureDataUrl || '',
-          signerName: remoteCert.signerName || '',
-          signerRole: remoteCert.signerRole || '',
-          updatedAtIso: remoteCert.updatedAtIso,
-        });
-      }
-    });
-
-    const unsubPayment = subscribeCampaignSetting<PaymentQrConfig>('payment', (remoteQr) => {
-      if (remoteQr && typeof remoteQr === 'object') {
-        setPaymentQrConfig({
-          qrImageDataUrl: remoteQr.qrImageDataUrl || '',
-          bankName: remoteQr.bankName || DEFAULT_PAYMENT_QR_CONFIG.bankName,
-          accountNumber: remoteQr.accountNumber || DEFAULT_PAYMENT_QR_CONFIG.accountNumber,
-          accountHolder: remoteQr.accountHolder || DEFAULT_PAYMENT_QR_CONFIG.accountHolder,
-          updatedAtIso: remoteQr.updatedAtIso,
-        });
-      }
-    });
-
     return () => {
       unsubContribs();
-      unsubCert();
-      unsubPayment();
     };
   }, [authReady]);
 
@@ -240,20 +195,6 @@ function CampaignAppContent() {
     [firestoreContributions, localContributions, statusOverrides, hiddenContributionIds],
   );
 
-  const handleOpenDonateFromHeader = () => {
-    setCheckoutDirectAmount(50_000);
-    setCheckoutOpen(true);
-  };
-
-  const handleJumpToAdminSection = (subTab: AdminSubTab) => {
-    if (!isAuthorizedAdmin) return;
-    setActiveCertificate(null);
-    setRoleMode('admin');
-    setActiveTab('admin');
-    setAdminSubTab(subTab);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-  };
-
   const handleOpenCertificateLookup = () => {
     setActiveTab('leaderboard');
     window.setTimeout(() => {
@@ -274,44 +215,7 @@ function CampaignAppContent() {
     }
   };
 
-  const handleSubmitContribution = async (payload: {
-    donorName: string;
-    studentId: string;
-    className: string;
-    amount: number;
-    type: ContributionType;
-    itemsSummary: string;
-    pickupCode: string;
-    paymentMethod: PaymentMethod;
-    message: string;
-  }): Promise<ContributionRecord> => {
-    const { savedRecord, syncedToCloud } = await createContributionRecord({
-      donorName: payload.donorName,
-      studentId: payload.studentId,
-      className: payload.className,
-      amount: payload.amount,
-      type: payload.type,
-      itemsSummary: payload.itemsSummary,
-      pickupCode: payload.pickupCode,
-      pickupStatus: payload.type === 'preorder' ? 'paid_waiting_pickup' : 'direct_donation',
-      paymentMethod: payload.paymentMethod,
-      message: payload.message,
-      isPublic: true,
-    });
 
-    if (!syncedToCloud) {
-      setLocalContributions((prev) => [savedRecord, ...prev.filter((i) => i.id !== savedRecord.id)]);
-    }
-
-    setCheckoutOpen(false);
-    // >= 50,000 VND threshold for issuing a Certificate
-    if (isEligibleForCertificate(savedRecord.amount)) {
-      setActiveCertificate(savedRecord);
-    } else {
-      setActiveReceipt(savedRecord);
-    }
-    return savedRecord;
-  };
 
   const handleMarkPickedUp = async (contribution: ContributionRecord) => {
     if (!isAuthorizedAdmin) return;
@@ -395,17 +299,7 @@ function CampaignAppContent() {
   };
 
 
-  const handleSaveCertificateConfig = async (nextConfig: CertificateConfig) => {
-    if (!isAuthorizedAdmin) return { syncedToCloud: false };
-    setCertificateConfig(nextConfig);
-    return saveCertificateConfig(nextConfig, adminRoster);
-  };
 
-  const handleSavePaymentQrConfig = async (nextConfig: PaymentQrConfig) => {
-    if (!isAuthorizedAdmin) return { syncedToCloud: false };
-    setPaymentQrConfig(nextConfig);
-    return savePaymentQrConfig(nextConfig, adminRoster);
-  };
 
   const handleGrantAdmin = async (email: string, displayName: string) => {
     if (!isAuthorizedAdmin) {
@@ -579,7 +473,6 @@ function CampaignAppContent() {
         <Header
           activeTab={activeTab}
           onSelectTab={handleSelectTab}
-          onOpenDonate={handleOpenDonateFromHeader}
           currentUserEmail={currentUser?.email}
           currentUserName={currentUser?.displayName}
           onOpenAccountModal={() => {
@@ -602,10 +495,6 @@ function CampaignAppContent() {
                 transition={{ duration: 0.2 }}
               >
                 <HeroSection
-                  onStartDirectDonation={() => {
-                    setCheckoutDirectAmount(50_000);
-                    setCheckoutOpen(true);
-                  }}
                   onOpenCertificateLookup={handleOpenCertificateLookup}
                 />
                 <StoriesSection />
@@ -626,10 +515,6 @@ function CampaignAppContent() {
                   isAuthorizedAdmin={isAuthorizedAdmin}
                   onViewCertificate={handleOpenCertificateGuarded}
                   onDeleteContribution={handleDeleteContribution}
-                  onStartContribute={() => {
-                    setCheckoutDirectAmount(50_000);
-                    setCheckoutOpen(true);
-                  }}
                 />
               </motion.div>
             )}
@@ -647,8 +532,6 @@ function CampaignAppContent() {
                   onSubTabChange={setAdminSubTab}
                   students={students}
                   contributions={allContributions}
-                  certificateConfig={certificateConfig}
-                  paymentQrConfig={paymentQrConfig}
                   adminRoster={adminRoster}
                   currentUser={currentUser}
                   emailVerified={emailVerified}
@@ -673,8 +556,6 @@ function CampaignAppContent() {
                   onUploadStudents={handleUploadStudents}
                   onMarkPickedUp={handleMarkPickedUp}
                   onViewCertificate={handleOpenCertificateGuarded}
-                  onSaveCertificateConfig={handleSaveCertificateConfig}
-                  onSavePaymentQrConfig={handleSavePaymentQrConfig}
                   onGrantAdmin={handleGrantAdmin}
                   onRevokeAdmin={handleRevokeAdmin}
                   onRecordDirectPurchase={handleRecordDirectPurchase}
@@ -736,21 +617,11 @@ function CampaignAppContent() {
           </div>
         </footer>
 
-        <CheckoutDrawer
-          isOpen={checkoutOpen}
-          initialDirectAmount={checkoutDirectAmount}
-          students={students}
-          paymentQrConfig={paymentQrConfig}
-          onClose={() => setCheckoutOpen(false)}
-          onSubmitContribution={handleSubmitContribution}
-        />
-
         <CertificateModal
           contribution={activeCertificate}
-          certificateConfig={certificateConfig}
+          certificateConfig={DEFAULT_CERTIFICATE_CONFIG}
           students={students}
           onClose={() => setActiveCertificate(null)}
-          onOpenAdminSignature={isAdminMode ? () => handleJumpToAdminSection('qr_cert') : undefined}
         />
 
         <OrderReceiptModal
