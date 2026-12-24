@@ -1,41 +1,27 @@
 import { useEffect, useMemo, useState, type CSSProperties } from 'react';
 import {
-  AlignCenter,
-  AlignLeft,
-  AlignRight,
-  ArrowDown,
-  ArrowLeft,
-  ArrowRight,
-  ArrowUp,
   BookOpen,
   Check,
   Copy,
   Download,
+  FileText,
   RotateCcw,
   Search,
-  SlidersHorizontal,
   UserCheck,
   X,
 } from 'lucide-react';
 import {
   CAMPAIGN_ASSETS,
-  CAMPAIGN_FACULTY,
   CAMPAIGN_NAME,
 } from '../data/campaignData';
 import type {
   CertificateConfig,
-  CertificateFontPreset,
   CertificateRenderOptions,
-  CertificateStyleOptions,
   ContributionRecord,
   StudentRecord,
 } from '../types/campaign';
 import {
-  clampCertificateStyleOptions,
   DEFAULT_CERTIFICATE_STYLE,
-  formatCertificateClassLine,
-  formatCertificateMsvLine,
-  formatStudentFacultyLabel,
   formatVnd,
   normalizeStudentId,
   searchStudentsLibrary,
@@ -53,20 +39,7 @@ interface CertificateModalProps {
   onClose: () => void;
 }
 
-const STYLE_STORAGE_KEY = 'dtyt_certificate_style_v2';
-
-type ToolTab = 'align' | 'library';
-type FacultyDisplayMode = 'class-faculty' | 'class-only' | 'faculty-only';
-
-function loadSavedStyle(): CertificateStyleOptions {
-  try {
-    const raw = window.localStorage.getItem(STYLE_STORAGE_KEY);
-    if (!raw) return DEFAULT_CERTIFICATE_STYLE;
-    return clampCertificateStyleOptions(JSON.parse(raw));
-  } catch {
-    return DEFAULT_CERTIFICATE_STYLE;
-  }
-}
+type ToolTab = 'info' | 'library';
 
 export function CertificateModal({
   contribution,
@@ -77,12 +50,8 @@ export function CertificateModal({
   const [copiedCode, setCopiedCode] = useState(false);
   const [downloading, setDownloading] = useState(false);
 
-  const [activeTab, setActiveTab] = useState<ToolTab>('align');
+  const [activeTab, setActiveTab] = useState<ToolTab>('info');
   const [customName, setCustomName] = useState('');
-  const [customClassName, setCustomClassName] = useState('');
-  const [customStudentId, setCustomStudentId] = useState('');
-  const [facultyMode, setFacultyMode] = useState<FacultyDisplayMode>('class-only');
-  const [style, setStyle] = useState<CertificateStyleOptions>(() => loadSavedStyle());
 
   const [libraryQuery, setLibraryQuery] = useState('');
   const [cloudMatchedStudent, setCloudMatchedStudent] = useState<StudentRecord | null>(null);
@@ -92,20 +61,10 @@ export function CertificateModal({
   useEffect(() => {
     if (!contribution) return;
     setCustomName(contribution.donorName);
-    setCustomClassName(contribution.className.trim() || CAMPAIGN_FACULTY);
-    setCustomStudentId(contribution.studentId.trim());
     setSelectedStudentId(normalizeStudentId(contribution.studentId || '') || null);
     setLibraryQuery('');
     setCloudMatchedStudent(null);
   }, [contribution]);
-
-  useEffect(() => {
-    try {
-      window.localStorage.setItem(STYLE_STORAGE_KEY, JSON.stringify(style));
-    } catch {
-      // Ignore storage quota issues
-    }
-  }, [style]);
 
   useEffect(() => {
     if (!contribution) return;
@@ -171,119 +130,49 @@ export function CertificateModal({
 
   const today = new Date();
   const displayDonorName = customName.trim() || contribution.donorName.trim() || 'Nhà hảo tâm';
-  const displayFacultyOrClass = customClassName.trim() || CAMPAIGN_FACULTY;
-  const displayStudentId = customStudentId.trim() || 'Khách ủng hộ';
-  const formattedClassLine = formatCertificateClassLine(displayFacultyOrClass, CAMPAIGN_FACULTY);
-  const formattedMsvLine = formatCertificateMsvLine(displayStudentId);
 
-  const { nameFontStack, nameFontWeight, metaFontStack, metaFontWeight, baseNameCqw } =
-    getCertificateFontFamily(style.fontPreset);
+  const { nameFontStack, nameFontWeight, metaFontStack, baseNameCqw } =
+    getCertificateFontFamily();
   const goldInk = '#A37633';
 
   // Match exact auto-fit curve from certificateCanvas.ts (in cqw where 100cqw = certificate width)
   const nameCharLen = displayDonorName.length;
   const lengthScale =
-    style.fontPreset === 'script-gold'
-      ? nameCharLen > 28
-        ? 0.68
-        : nameCharLen > 22
-          ? 0.78
-          : nameCharLen > 17
-            ? 0.88
-            : 1
-      : nameCharLen > 28
-        ? 0.64
-        : nameCharLen > 22
-          ? 0.76
-          : nameCharLen > 17
-            ? 0.88
-            : 1;
-  const nameFontCqw = Math.max(2.5, Math.min(9.4, baseNameCqw * lengthScale * style.nameScale));
+    nameCharLen > 28
+      ? 0.68
+      : nameCharLen > 22
+        ? 0.78
+        : nameCharLen > 17
+          ? 0.88
+          : 1;
+  const nameFontCqw = Math.max(2.5, Math.min(9.4, baseNameCqw * lengthScale));
 
-  const classLen = formattedClassLine.length;
-  const baseClassCqw =
-    classLen > 34
-      ? 1.4
-      : classLen > 29
-        ? 1.56
-        : classLen > 23
-          ? 1.72
-          : classLen > 18
-            ? 1.88
-            : 2.02;
-  const msvLen = formattedMsvLine.length;
-  const baseMsvCqw = msvLen > 20 ? 1.56 : msvLen > 16 ? 1.8 : 2.02;
-  const matchedMetaCqw = Math.max(
-    1.25,
-    Math.min(2.6, Math.min(baseClassCqw, baseMsvCqw) * style.metaScale),
-  );
-  const classFontCqw = matchedMetaCqw;
-  const msvFontCqw = matchedMetaCqw;
-
-  const goldStrokeRule = style.strokeEnhance
-    ? {
-        WebkitTextStroke: `${style.fontPreset === 'script-gold' ? '0.06cqw' : '0.03cqw'} ${goldInk}`,
-      }
-    : undefined;
+  const goldStrokeRule: CSSProperties = {
+    WebkitTextStroke: `0.06cqw ${goldInk}`,
+  };
 
   const nameBoxStyle: CSSProperties = {
-    left: `${16.0 + style.nameOffsetX}%`,
-    right: `${13.2 - style.nameOffsetX}%`,
-    top: `${47.6 + style.nameOffsetY}%`,
+    left: '16%',
+    right: '13.2%',
+    top: '47.6%',
     transform: 'translateY(-50%)',
-    justifyContent:
-      style.nameAlign === 'left'
-        ? 'flex-start'
-        : style.nameAlign === 'right'
-          ? 'flex-end'
-          : 'center',
-    textAlign: style.nameAlign,
+    justifyContent: 'center',
+    textAlign: 'center',
   };
 
   const renderOptions: CertificateRenderOptions = {
     overrideName: displayDonorName,
-    overrideClassName: displayFacultyOrClass,
-    overrideStudentId: displayStudentId,
-    style,
+    style: DEFAULT_CERTIFICATE_STYLE,
   };
 
-  const handleApplyStudent = (student: StudentRecord, modeOverride?: FacultyDisplayMode) => {
-    const mode = modeOverride ?? facultyMode;
+  const handleApplyStudent = (student: StudentRecord) => {
     setCustomName(student.fullName);
-    setCustomStudentId(student.studentId);
-    const formattedFaculty =
-      formatStudentFacultyLabel(student, mode) || student.faculty || CAMPAIGN_FACULTY;
-    setCustomClassName(formattedFaculty);
     setSelectedStudentId(student.studentId);
-  };
-
-  const handleChangeFacultyMode = (nextMode: FacultyDisplayMode) => {
-    setFacultyMode(nextMode);
-    if (!selectedStudentId) {
-      if (nextMode === 'faculty-only') {
-        setCustomClassName(CAMPAIGN_FACULTY);
-      }
-      return;
-    }
-    const matched = displayedStudents
-      .concat(students)
-      .find((s) => normalizeStudentId(s.studentId) === normalizeStudentId(selectedStudentId));
-    if (matched) {
-      const formatted = formatStudentFacultyLabel(matched, nextMode) || CAMPAIGN_FACULTY;
-      setCustomClassName(formatted);
-    }
-  };
-
-  const updateStyle = (patch: Partial<CertificateStyleOptions>) => {
-    setStyle((prev) => clampCertificateStyleOptions({ ...prev, ...patch }));
   };
 
   const handleResetAll = () => {
     setCustomName(contribution.donorName);
-    setCustomClassName(contribution.className.trim() || CAMPAIGN_FACULTY);
-    setCustomStudentId(contribution.studentId.trim());
     setSelectedStudentId(normalizeStudentId(contribution.studentId || '') || null);
-    setStyle(DEFAULT_CERTIFICATE_STYLE);
   };
 
   const handleCopyCode = async () => {
@@ -304,13 +193,6 @@ export function CertificateModal({
       setDownloading(false);
     }
   };
-
-  const fontPresets: { id: CertificateFontPreset; label: string; sampleFont: string }[] = [
-    { id: 'script-gold', label: 'Chữ ký vàng (Gốc)', sampleFont: '"Great Vibes", "Dancing Script", "Lora", cursive' },
-    { id: 'serif-crisp', label: 'Noto Serif Sắc nét', sampleFont: '"Noto Serif", serif' },
-    { id: 'serif-classic', label: 'Lora Cổ điển', sampleFont: '"Lora", serif' },
-    { id: 'sans-bold', label: 'Be Vietnam Rõ nét', sampleFont: '"Be Vietnam Pro", sans-serif' },
-  ];
 
   return (
     <div
@@ -334,7 +216,7 @@ export function CertificateModal({
               Giấy Chứng Nhận Nhà Hảo Tâm — {CAMPAIGN_NAME}
             </h2>
             <p className="text-xs text-[#4B5D52] mt-0.5">
-              Mẫu chuẩn {CAMPAIGN_NAME} 2026 (2400×1697px · A4 ngang) · Chọn sinh viên từ thư viện MSV, căn chỉnh chữ và tải PNG.
+              Mẫu chuẩn {CAMPAIGN_NAME} 2026 (2400×1697px · A4 ngang) · Chỉ hiển thị họ và tên người đóng góp.
             </p>
           </div>
           <button
@@ -362,7 +244,7 @@ export function CertificateModal({
                 className="w-full h-full object-cover select-none pointer-events-none"
               />
 
-              {/* 1. Donor Full Name in Antique Gold */}
+              {/* Donor Full Name only in Antique Gold (class and MSV intentionally omitted) */}
               <div
                 style={nameBoxStyle}
                 className="absolute flex items-center pointer-events-none"
@@ -380,59 +262,6 @@ export function CertificateModal({
                   className="max-w-full whitespace-nowrap overflow-visible"
                 >
                   {displayDonorName}
-                </p>
-              </div>
-
-              {/* 2. Left Meta Line: "LỚP: ..." (or "KHOA KINH TẾ") */}
-              <div
-                style={{
-                  left: `${34.5 + style.metaOffsetX}%`,
-                  top: `${60.0 + style.metaOffsetY}%`,
-                  width: '41%',
-                  transform: 'translate(-50%, -50%)',
-                }}
-                className="absolute flex items-center justify-center pointer-events-none"
-              >
-                <p
-                  data-testid="certificate-faculty-text"
-                  title={formattedClassLine}
-                  style={{
-                    fontFamily: metaFontStack,
-                    fontWeight: metaFontWeight,
-                    fontSize: `${classFontCqw}cqw`,
-                    color: goldInk,
-                    lineHeight: 1.5,
-                    letterSpacing: '0.05em',
-                  }}
-                  className="whitespace-nowrap overflow-visible text-center py-1"
-                >
-                  {formattedClassLine}
-                </p>
-              </div>
-
-              {/* 3. Right Meta Line: "MSV: ..." (or "NHÀ HẢO TÂM") */}
-              <div
-                style={{
-                  left: `${73.5 + style.metaOffsetX}%`,
-                  top: `${60.0 + style.metaOffsetY}%`,
-                  width: '29%',
-                  transform: 'translate(-50%, -50%)',
-                }}
-                className="absolute flex items-center justify-center pointer-events-none"
-              >
-                <p
-                  data-testid="certificate-msv-text"
-                  style={{
-                    fontFamily: metaFontStack,
-                    fontWeight: metaFontWeight,
-                    fontSize: `${msvFontCqw}cqw`,
-                    color: goldInk,
-                    lineHeight: 1.5,
-                    letterSpacing: '0.05em',
-                  }}
-                  className="whitespace-nowrap overflow-visible text-center py-1"
-                >
-                  {formattedMsvLine}
                 </p>
               </div>
 
@@ -477,28 +306,27 @@ export function CertificateModal({
             </p>
           </div>
 
-          {/* Right: Customization & Student MSV Library Panel */}
-          <aside className="rounded-xl border border-[#DCE5DC] bg-[#F8FAF7] p-3 space-y-2.5">
-            {/* Switch between Calibration vs Student Library */}
+          {/* Right: Unified Certificate Info & Student MSV Library Panel */}
+          <aside className="rounded-xl border border-[#DCE5DC] bg-[#F8FAF7] p-3.5 space-y-3">
             <div
               role="tablist"
-              aria-label="Công cụ tùy chỉnh chứng nhận"
+              aria-label="Thông tin và thư viện sinh viên"
               className="grid grid-cols-2 gap-1 p-1 rounded-lg bg-[#E9EFE8]"
             >
               <button
                 type="button"
                 role="tab"
-                data-testid="cert-tab-align"
-                aria-selected={activeTab === 'align'}
-                onClick={() => setActiveTab('align')}
+                data-testid="cert-tab-info"
+                aria-selected={activeTab === 'info'}
+                onClick={() => setActiveTab('info')}
                 className={`inline-flex items-center justify-center gap-1 py-2 px-2 text-[11px] font-bold rounded-md whitespace-nowrap transition-colors cursor-pointer ${
-                  activeTab === 'align'
+                  activeTab === 'info'
                     ? 'bg-white text-[#0F6A4A] shadow-xs'
                     : 'text-[#4B5D52] hover:text-[#15221B]'
                 }`}
               >
-                <SlidersHorizontal className="w-3.5 h-3.5 shrink-0" />
-                Căn chỉnh chữ
+                <FileText className="w-3.5 h-3.5 shrink-0" />
+                Thông tin
               </button>
               <button
                 type="button"
@@ -517,10 +345,9 @@ export function CertificateModal({
               </button>
             </div>
 
-            {activeTab === 'align' ? (
-              <div className="space-y-2">
-                {/* Editable Text Inputs */}
-                <div className="space-y-2">
+            {activeTab === 'info' ? (
+              <div className="space-y-3">
+                <div className="space-y-2.5">
                   <div>
                     <label
                       htmlFor="cert-custom-name"
@@ -535,277 +362,24 @@ export function CertificateModal({
                       value={customName}
                       onChange={(e) => setCustomName(e.target.value)}
                       placeholder="Nhập họ tên..."
-                      className="w-full px-3 py-1.5 text-xs font-semibold bg-white border border-[#CFDAD0] rounded-lg text-[#15221B] focus:outline-none focus:border-[#0F6A4A]"
+                      className="w-full px-3 py-2 text-xs font-semibold bg-white border border-[#CFDAD0] rounded-lg text-[#15221B] focus:outline-none focus:border-[#0F6A4A]"
                     />
                   </div>
-
-                  <div className="grid grid-cols-2 gap-2">
-                    <div>
-                      <label
-                        htmlFor="cert-custom-class"
-                        className="block text-[11px] font-bold text-[#2D4035] mb-1"
-                      >
-                        Khoa / Viện / Lớp
-                      </label>
-                      <input
-                        id="cert-custom-class"
-                        data-testid="cert-custom-class-input"
-                        type="text"
-                        value={customClassName}
-                        onChange={(e) => setCustomClassName(e.target.value)}
-                        placeholder="Khoa Kinh tế"
-                        className="w-full px-2.5 py-1.5 text-xs font-semibold bg-white border border-[#CFDAD0] rounded-lg text-[#15221B] focus:outline-none focus:border-[#0F6A4A]"
-                      />
-                    </div>
-                    <div>
-                      <label
-                        htmlFor="cert-custom-msv"
-                        className="block text-[11px] font-bold text-[#2D4035] mb-1"
-                      >
-                        Mã sinh viên (MSV)
-                      </label>
-                      <input
-                        id="cert-custom-msv"
-                        data-testid="cert-custom-msv-input"
-                        type="text"
-                        value={customStudentId}
-                        onChange={(e) => setCustomStudentId(e.target.value)}
-                        placeholder="VD: 71731011001"
-                        className="w-full px-2.5 py-1.5 text-xs font-mono font-semibold bg-white border border-[#CFDAD0] rounded-lg text-[#15221B] focus:outline-none focus:border-[#0F6A4A]"
-                      />
-                    </div>
-                  </div>
                 </div>
 
-                {/* Font Style & Stroke Sharpness */}
-                <div className="pt-2 border-t border-[#E3EBE3] space-y-2">
-                  <span className="block text-[11px] font-bold text-[#2D4035]">
-                    Kiểu chữ & Độ sắc nét
-                  </span>
-                  <div className="grid grid-cols-2 gap-1.5">
-                    {fontPresets.map((preset) => (
-                      <button
-                        key={preset.id}
-                        type="button"
-                        data-testid={`cert-font-${preset.id}`}
-                        onClick={() => updateStyle({ fontPreset: preset.id })}
-                        style={{ fontFamily: preset.sampleFont }}
-                        className={`px-2 py-1.5 rounded-lg border text-center transition-colors cursor-pointer ${
-                          preset.id === 'script-gold' ? 'text-[14px] font-semibold leading-tight' : 'text-xs font-bold'
-                        } ${
-                          style.fontPreset === preset.id
-                            ? 'bg-[#0F6A4A] text-white border-[#0F6A4A]'
-                            : 'bg-white text-[#15221B] border-[#D3DDD4] hover:border-[#0F6A4A]'
-                        }`}
-                      >
-                        {preset.label}
-                      </button>
-                    ))}
-                  </div>
+                <p className="text-[11px] leading-relaxed text-[#4B5D52] bg-white border border-[#E3EBE3] rounded-lg px-3 py-2.5">
+                  Chứng nhận chỉ hiển thị <strong>duy nhất họ và tên</strong> theo kiểu chữ ký vàng gốc căn giữa (không hiển thị tên lớp và mã sinh viên).
+                </p>
 
-                  <label className="flex items-center gap-2 text-xs font-semibold text-[#23352B] cursor-pointer pt-0.5">
-                    <input
-                      type="checkbox"
-                      data-testid="cert-stroke-enhance-checkbox"
-                      checked={style.strokeEnhance}
-                      onChange={(e) => updateStyle({ strokeEnhance: e.target.checked })}
-                      className="rounded border-[#9FB3A6] text-[#0F6A4A] focus:ring-[#0F6A4A]"
-                    />
-                    Tăng độ đậm nét chữ vàng
-                  </label>
-                </div>
-
-                {/* Name Alignment & Coordinates */}
-                <div className="pt-2 border-t border-[#E3EBE3] space-y-1.5">
-                  <div className="flex items-center justify-between">
-                    <span className="text-[11px] font-bold text-[#2D4035]">
-                      Căn chỉnh Tên nhà hảo tâm
-                    </span>
-                    <div className="flex items-center gap-1 bg-white border border-[#D3DDD4] rounded-lg p-0.5">
-                      {(
-                        [
-                          { id: 'left', icon: AlignLeft, label: 'Căn trái' },
-                          { id: 'center', icon: AlignCenter, label: 'Căn giữa' },
-                          { id: 'right', icon: AlignRight, label: 'Căn phải' },
-                        ] as const
-                      ).map((opt) => {
-                        const Icon = opt.icon;
-                        return (
-                          <button
-                            key={opt.id}
-                            type="button"
-                            aria-label={opt.label}
-                            title={opt.label}
-                            data-testid={`cert-align-${opt.id}`}
-                            onClick={() => updateStyle({ nameAlign: opt.id })}
-                            className={`p-1.5 rounded-md transition-colors cursor-pointer ${
-                              style.nameAlign === opt.id
-                                ? 'bg-[#0F6A4A] text-white'
-                                : 'text-[#4B5D52] hover:bg-[#F1F4F0]'
-                            }`}
-                          >
-                            <Icon className="w-3.5 h-3.5" />
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-
-                  <div>
-                    <div className="flex justify-between text-[11px] font-semibold text-[#4B5D52] mb-0.5">
-                      <span>Cỡ chữ Tên</span>
-                      <span className="font-mono tabular-nums text-[#15221B]">
-                        {Math.round(style.nameScale * 100)}%
-                      </span>
-                    </div>
-                    <input
-                      type="range"
-                      min={0.72}
-                      max={1.38}
-                      step={0.02}
-                      aria-label="Cỡ chữ Tên"
-                      data-testid="cert-name-scale-slider"
-                      value={style.nameScale}
-                      onChange={(e) => updateStyle({ nameScale: Number(e.target.value) })}
-                      className="w-full accent-[#0F6A4A]"
-                    />
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-2.5">
-                    <div>
-                      <div className="flex justify-between text-[11px] font-semibold text-[#4B5D52] mb-0.5">
-                        <span>Ngang (X)</span>
-                        <span className="font-mono tabular-nums text-[#15221B]">
-                          {style.nameOffsetX > 0 ? `+${style.nameOffsetX}` : style.nameOffsetX}%
-                        </span>
-                      </div>
-                      <input
-                        type="range"
-                        min={-14}
-                        max={14}
-                        step={0.5}
-                        aria-label="Vị trí ngang tên"
-                        data-testid="cert-name-offset-x"
-                        value={style.nameOffsetX}
-                        onChange={(e) => updateStyle({ nameOffsetX: Number(e.target.value) })}
-                        className="w-full accent-[#0F6A4A]"
-                      />
-                    </div>
-                    <div>
-                      <div className="flex justify-between text-[11px] font-semibold text-[#4B5D52] mb-0.5">
-                        <span>Dọc (Y)</span>
-                        <span className="font-mono tabular-nums text-[#15221B]">
-                          {style.nameOffsetY > 0 ? `+${style.nameOffsetY}` : style.nameOffsetY}%
-                        </span>
-                      </div>
-                      <input
-                        type="range"
-                        min={-7}
-                        max={7}
-                        step={0.25}
-                        aria-label="Vị trí dọc tên"
-                        data-testid="cert-name-offset-y"
-                        value={style.nameOffsetY}
-                        onChange={(e) => updateStyle({ nameOffsetY: Number(e.target.value) })}
-                        className="w-full accent-[#0F6A4A]"
-                      />
-                    </div>
-                  </div>
-
-                  {/* Quick 4-direction nudge buttons */}
-                  <div className="flex items-center justify-between gap-1.5">
-                    <span className="text-[11px] text-[#5E7065]">Đẩy từng bước:</span>
-                    <div className="flex items-center gap-1">
-                      <button
-                        type="button"
-                        aria-label="Đẩy tên sang trái"
-                        onClick={() => updateStyle({ nameOffsetX: style.nameOffsetX - 0.5 })}
-                        className="p-1.5 rounded-md bg-white border border-[#D3DDD4] hover:border-[#0F6A4A] text-[#2D4035] cursor-pointer"
-                      >
-                        <ArrowLeft className="w-3 h-3" />
-                      </button>
-                      <button
-                        type="button"
-                        aria-label="Đẩy tên lên trên"
-                        onClick={() => updateStyle({ nameOffsetY: style.nameOffsetY - 0.5 })}
-                        className="p-1.5 rounded-md bg-white border border-[#D3DDD4] hover:border-[#0F6A4A] text-[#2D4035] cursor-pointer"
-                      >
-                        <ArrowUp className="w-3 h-3" />
-                      </button>
-                      <button
-                        type="button"
-                        aria-label="Đẩy tên xuống dưới"
-                        onClick={() => updateStyle({ nameOffsetY: style.nameOffsetY + 0.5 })}
-                        className="p-1.5 rounded-md bg-white border border-[#D3DDD4] hover:border-[#0F6A4A] text-[#2D4035] cursor-pointer"
-                      >
-                        <ArrowDown className="w-3 h-3" />
-                      </button>
-                      <button
-                        type="button"
-                        aria-label="Đẩy tên sang phải"
-                        onClick={() => updateStyle({ nameOffsetX: style.nameOffsetX + 0.5 })}
-                        className="p-1.5 rounded-md bg-white border border-[#D3DDD4] hover:border-[#0F6A4A] text-[#2D4035] cursor-pointer"
-                      >
-                        <ArrowRight className="w-3 h-3" />
-                      </button>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Khoa/Viện & MSV Sizing & Vertical Calibration */}
-                <div className="pt-2 border-t border-[#E3EBE3] space-y-2">
-                  <span className="block text-[11px] font-bold text-[#2D4035]">
-                    Căn chỉnh dòng Khoa/Viện & MSV
-                  </span>
-                  <div className="grid grid-cols-2 gap-2.5">
-                    <div>
-                      <div className="flex justify-between text-[11px] font-semibold text-[#4B5D52] mb-0.5">
-                        <span>Cỡ chữ Khoa/MSV</span>
-                        <span className="font-mono tabular-nums text-[#15221B]">
-                          {Math.round(style.metaScale * 100)}%
-                        </span>
-                      </div>
-                      <input
-                        type="range"
-                        min={0.8}
-                        max={1.35}
-                        step={0.05}
-                        aria-label="Cỡ chữ Khoa và MSV"
-                        value={style.metaScale}
-                        onChange={(e) => updateStyle({ metaScale: Number(e.target.value) })}
-                        className="w-full accent-[#0F6A4A]"
-                      />
-                    </div>
-                    <div>
-                      <div className="flex justify-between text-[11px] font-semibold text-[#4B5D52] mb-0.5">
-                        <span>Cao/Thấp (Y)</span>
-                        <span className="font-mono tabular-nums text-[#15221B]">
-                          {style.metaOffsetY > 0 ? `+${style.metaOffsetY}` : style.metaOffsetY}%
-                        </span>
-                      </div>
-                      <input
-                        type="range"
-                        min={-5}
-                        max={5}
-                        step={0.25}
-                        aria-label="Vị trí dọc Khoa và MSV"
-                        value={style.metaOffsetY}
-                        onChange={(e) => updateStyle({ metaOffsetY: Number(e.target.value) })}
-                        className="w-full accent-[#0F6A4A]"
-                      />
-                    </div>
-                  </div>
-                </div>
-
-                <div className="pt-1 flex justify-end">
+                <div className="pt-0.5 flex justify-end">
                   <button
                     type="button"
-                    data-testid="cert-reset-style-btn"
+                    data-testid="cert-reset-info-btn"
                     onClick={handleResetAll}
                     className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#4B5D52] hover:text-[#0F6A4A] cursor-pointer"
                   >
                     <RotateCcw className="w-3.5 h-3.5" />
-                    Đặt lại mặc định
+                    Khôi phục thông tin gốc
                   </button>
                 </div>
               </div>
@@ -824,34 +398,9 @@ export function CertificateModal({
                   />
                 </div>
 
-                {/* Format toggle for Khoa/Viện slot */}
-                <div className="space-y-1">
-                  <span className="block text-[11px] font-semibold text-[#4B5D52]">
-                    Hiển thị ô Khoa/Viện khi chọn sinh viên:
-                  </span>
-                  <div className="grid grid-cols-3 gap-1">
-                    {(
-                      [
-                        { id: 'class-faculty', label: 'Lớp · Khoa' },
-                        { id: 'class-only', label: 'Chỉ Lớp' },
-                        { id: 'faculty-only', label: 'Khoa Kinh tế' },
-                      ] as const
-                    ).map((opt) => (
-                      <button
-                        key={opt.id}
-                        type="button"
-                        onClick={() => handleChangeFacultyMode(opt.id)}
-                        className={`py-1 px-1.5 text-[11px] font-semibold rounded-md border transition-colors cursor-pointer ${
-                          facultyMode === opt.id
-                            ? 'bg-[#EDF5F0] text-[#0F6A4A] border-[#99CDB2]'
-                            : 'bg-white text-[#4B5D52] border-[#DCE4DC]'
-                        }`}
-                      >
-                        {opt.label}
-                      </button>
-                    ))}
-                  </div>
-                </div>
+                <p className="text-[11px] text-[#4B5D52]">
+                  Chọn sinh viên để điền nhanh họ tên lên chứng nhận.
+                </p>
 
                 {cloudSearching && (
                   <p className="text-[11px] text-[#0F6A4A]">
@@ -866,7 +415,7 @@ export function CertificateModal({
                   {displayedStudents.length === 0 ? (
                     <div className="rounded-lg bg-white border border-[#E2E8E1] p-3 text-center text-xs text-[#5E7065]">
                       Không tìm thấy sinh viên khớp &ldquo;{libraryQuery}&rdquo;. Bạn có thể chuyển
-                      sang tab <strong>Căn chỉnh chữ</strong> để nhập tên thủ công.
+                      sang tab <strong>Thông tin</strong> để nhập tên thủ công.
                     </div>
                   ) : (
                     displayedStudents.map((student) => {

@@ -1,22 +1,15 @@
-import {
-  CAMPAIGN_ASSETS,
-  CAMPAIGN_FACULTY,
-} from '../data/campaignData';
+import { CAMPAIGN_ASSETS } from '../data/campaignData';
 import type {
   CertificateConfig,
-  CertificateFontPreset,
   CertificateRenderOptions,
-  CertificateStyleOptions,
   ContributionRecord,
 } from '../types/campaign';
 import {
   clampCertificateStyleOptions,
-  formatCertificateClassLine,
-  formatCertificateMsvLine,
   formatVnd,
 } from './campaignLogic';
 
-export function getCertificateFontFamily(preset: CertificateFontPreset): {
+export function getCertificateFontFamily(): {
   nameFontStack: string;
   nameFontWeight: string;
   metaFontStack: string;
@@ -24,43 +17,13 @@ export function getCertificateFontFamily(preset: CertificateFontPreset): {
   baseNameWidthRatio: number;
   baseNameCqw: number;
 } {
-  if (preset === 'script-gold') {
-    return {
-      nameFontStack: '"Great Vibes", "Dancing Script", "Lora", cursive',
-      nameFontWeight: '400',
-      metaFontStack: '"Be Vietnam Pro", "Nunito", system-ui, sans-serif',
-      metaFontWeight: '700',
-      baseNameWidthRatio: 0.068,
-      baseNameCqw: 6.8,
-    };
-  }
-  if (preset === 'sans-bold') {
-    return {
-      nameFontStack: '"Be Vietnam Pro", "Nunito", system-ui, sans-serif',
-      nameFontWeight: '800',
-      metaFontStack: '"Be Vietnam Pro", "Nunito", system-ui, sans-serif',
-      metaFontWeight: '700',
-      baseNameWidthRatio: 0.043,
-      baseNameCqw: 4.3,
-    };
-  }
-  if (preset === 'serif-classic') {
-    return {
-      nameFontStack: '"Lora", "Noto Serif", Georgia, serif',
-      nameFontWeight: '700',
-      metaFontStack: '"Be Vietnam Pro", "Nunito", system-ui, sans-serif',
-      metaFontWeight: '700',
-      baseNameWidthRatio: 0.046,
-      baseNameCqw: 4.6,
-    };
-  }
   return {
-    nameFontStack: '"Noto Serif", "Lora", Georgia, serif',
-    nameFontWeight: '700',
+    nameFontStack: '"Great Vibes", "Dancing Script", "Lora", cursive',
+    nameFontWeight: '400',
     metaFontStack: '"Be Vietnam Pro", "Nunito", system-ui, sans-serif',
     metaFontWeight: '700',
-    baseNameWidthRatio: 0.045,
-    baseNameCqw: 4.5,
+    baseNameWidthRatio: 0.068,
+    baseNameCqw: 6.8,
   };
 }
 
@@ -169,11 +132,11 @@ export async function processProofImageFile(file: File): Promise<string> {
   }
 }
 
-async function ensureCertificateFontsLoaded(style: CertificateStyleOptions): Promise<void> {
+async function ensureCertificateFontsLoaded(): Promise<void> {
   if (typeof document === 'undefined' || !document.fonts) return;
   try {
     const { nameFontStack, nameFontWeight, metaFontStack, metaFontWeight } =
-      getCertificateFontFamily(style.fontPreset);
+      getCertificateFontFamily();
     await Promise.allSettled([
       document.fonts.load(`${nameFontWeight} 148px ${nameFontStack}`),
       document.fonts.load('400 148px "Great Vibes", cursive'),
@@ -215,7 +178,7 @@ export async function renderCertificateToDataUrl(
   renderOptions?: CertificateRenderOptions,
 ): Promise<string> {
   const style = clampCertificateStyleOptions(renderOptions?.style);
-  await ensureCertificateFontsLoaded(style);
+  await ensureCertificateFontsLoaded();
 
   // Exact native A4 landscape dimensions of the cleaned official certificate template (2400 x 1697)
   const width = 2400;
@@ -244,8 +207,8 @@ export async function renderCertificateToDataUrl(
     ctx.strokeRect(36, 36, width - 72, height - 72);
   }
 
-  const { nameFontStack, nameFontWeight, metaFontStack, metaFontWeight, baseNameWidthRatio } =
-    getCertificateFontFamily(style.fontPreset);
+  const { nameFontStack, nameFontWeight, metaFontStack, baseNameWidthRatio } =
+    getCertificateFontFamily();
   const goldInk = '#A37633';
 
   // 1. Donor Full Name centered on the black divider optical axis (x ~ 51.41%, y ~ 47.6%)
@@ -260,16 +223,10 @@ export async function renderCertificateToDataUrl(
     nameFontSize -= 3;
   }
 
-  const anchorPctX =
-    style.nameAlign === 'left'
-      ? 16.0 + style.nameOffsetX
-      : style.nameAlign === 'right'
-        ? 86.8 + style.nameOffsetX
-        : 51.41 + style.nameOffsetX;
-  const nameX = width * (anchorPctX / 100);
-  const nameY = height * ((47.6 + style.nameOffsetY) / 100);
+  const nameX = width * 0.5141;
+  const nameY = height * 0.476;
 
-  ctx.textAlign = style.nameAlign;
+  ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   drawCrispText(
     ctx,
@@ -277,76 +234,11 @@ export async function renderCertificateToDataUrl(
     nameX,
     nameY,
     goldInk,
-    style.strokeEnhance ? Math.max(1.5, Math.round(nameFontSize * 0.015 * 10) / 10) : 0,
+    Math.max(1.5, Math.round(nameFontSize * 0.015 * 10) / 10),
     goldInk,
   );
 
-  // 2. Left & Right Meta Lines: compute a matched optical font size so "LỚP:" and "MSV:" always look uniform
-  const classOrFaculty = formatCertificateClassLine(
-    renderOptions?.overrideClassName ?? contribution.className,
-    CAMPAIGN_FACULTY,
-  ).normalize('NFC');
-  const msvLine = formatCertificateMsvLine(renderOptions?.overrideStudentId ?? contribution.studentId).normalize('NFC');
-  const maxClassWidth = width * 0.41;
-  const maxMsvWidth = width * 0.29;
-  const baseMetaFontSize = Math.round(width * 0.0202 * style.metaScale); // ~48px at scale 1
-  const minMetaFontSize = Math.round(width * 0.0125);
-
-  const measureMetaWidth = (text: string, size: number) => {
-    ctx.font = `${metaFontWeight} ${size}px ${metaFontStack}`;
-    if ('letterSpacing' in ctx) {
-      (ctx as CanvasRenderingContext2D & { letterSpacing: string }).letterSpacing = `${(size * 0.05).toFixed(1)}px`;
-    }
-    return ctx.measureText(text).width;
-  };
-
-  let matchedMetaFontSize = baseMetaFontSize;
-  while (matchedMetaFontSize > minMetaFontSize) {
-    const classW = measureMetaWidth(classOrFaculty, matchedMetaFontSize);
-    const msvW = measureMetaWidth(msvLine, matchedMetaFontSize);
-    if (classW <= maxClassWidth && msvW <= maxMsvWidth) break;
-    matchedMetaFontSize -= 2;
-  }
-
-  let displayClassLine = classOrFaculty;
-  if (measureMetaWidth(displayClassLine, matchedMetaFontSize) > maxClassWidth) {
-    while (
-      displayClassLine.length > 4 &&
-      measureMetaWidth(`${displayClassLine}…`, matchedMetaFontSize) > maxClassWidth
-    ) {
-      displayClassLine = displayClassLine.slice(0, -1);
-    }
-    displayClassLine = `${displayClassLine}…`;
-  }
-
-  const metaY = height * ((60.0 + style.metaOffsetY) / 100);
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.font = `${metaFontWeight} ${matchedMetaFontSize}px ${metaFontStack}`;
-  if ('letterSpacing' in ctx) {
-    (ctx as CanvasRenderingContext2D & { letterSpacing: string }).letterSpacing = `${(matchedMetaFontSize * 0.05).toFixed(1)}px`;
-  }
-  drawCrispText(
-    ctx,
-    displayClassLine,
-    width * ((34.5 + style.metaOffsetX) / 100),
-    metaY,
-    goldInk,
-    0,
-  );
-
-  // 3. Right Meta Line: "MSV: ..." (or "NHÀ HẢO TÂM") centered at x ~ 73.5%, y ~ 60.0%
-  drawCrispText(
-    ctx,
-    msvLine,
-    width * ((73.5 + style.metaOffsetX) / 100),
-    metaY,
-    goldInk,
-    0,
-  );
-  if ('letterSpacing' in ctx) {
-    (ctx as CanvasRenderingContext2D & { letterSpacing: string }).letterSpacing = '0px';
-  }
+  // Class/faculty and MSV lines are intentionally omitted — only donor full name is displayed.
 
   // 4. Optional Admin-Uploaded Replacement Signature (template already includes Bùi Thanh Ngọc)
   if (signatureImg) {

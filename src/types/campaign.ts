@@ -13,9 +13,9 @@ export interface CertificateConfig {
   updatedAtIso?: string;
 }
 
-export type CertificateFontPreset = 'script-gold' | 'serif-crisp' | 'serif-classic' | 'sans-bold';
+export type CertificateFontPreset = 'script-gold';
 
-export type CertificateTextAlign = 'left' | 'center' | 'right';
+export type CertificateTextAlign = 'center';
 
 export interface CertificateStyleOptions {
   fontPreset: CertificateFontPreset;

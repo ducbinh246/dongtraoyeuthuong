@@ -8,11 +8,9 @@ import type {
   AdminUserRecord,
   AiExtractedContributionItem,
   CampaignStats,
-  CertificateFontPreset,
   CertificateLookupCandidate,
   CertificateQueryLookupResult,
   CertificateStyleOptions,
-  CertificateTextAlign,
   ContributionRecord,
   DirectBuyerImportResult,
   DirectBuyerPaymentChannel,
@@ -1501,40 +1499,10 @@ export const DEFAULT_CERTIFICATE_STYLE: CertificateStyleOptions = {
   strokeEnhance: true,
 };
 
-function clampNumber(value: unknown, min: number, max: number, fallback: number): number {
-  if (typeof value !== 'number' || !Number.isFinite(value)) return fallback;
-  return Math.min(max, Math.max(min, Math.round(value * 100) / 100));
-}
-
 export function clampCertificateStyleOptions(
-  raw?: Partial<CertificateStyleOptions> | null,
+  _raw?: Partial<CertificateStyleOptions> | null,
 ): CertificateStyleOptions {
-  const validFonts: CertificateFontPreset[] = ['script-gold', 'serif-crisp', 'serif-classic', 'sans-bold'];
-  const validAligns: CertificateTextAlign[] = ['left', 'center', 'right'];
-
-  const fontPreset =
-    raw?.fontPreset && validFonts.includes(raw.fontPreset)
-      ? raw.fontPreset
-      : DEFAULT_CERTIFICATE_STYLE.fontPreset;
-  const nameAlign =
-    raw?.nameAlign && validAligns.includes(raw.nameAlign)
-      ? raw.nameAlign
-      : DEFAULT_CERTIFICATE_STYLE.nameAlign;
-
-  return {
-    fontPreset,
-    nameScale: clampNumber(raw?.nameScale, 0.72, 1.38, DEFAULT_CERTIFICATE_STYLE.nameScale),
-    nameAlign,
-    nameOffsetX: clampNumber(raw?.nameOffsetX, -14, 14, DEFAULT_CERTIFICATE_STYLE.nameOffsetX),
-    nameOffsetY: clampNumber(raw?.nameOffsetY, -7, 7, DEFAULT_CERTIFICATE_STYLE.nameOffsetY),
-    metaScale: clampNumber(raw?.metaScale, 0.8, 1.4, DEFAULT_CERTIFICATE_STYLE.metaScale),
-    metaOffsetX: clampNumber(raw?.metaOffsetX, -8, 8, DEFAULT_CERTIFICATE_STYLE.metaOffsetX),
-    metaOffsetY: clampNumber(raw?.metaOffsetY, -5, 5, DEFAULT_CERTIFICATE_STYLE.metaOffsetY),
-    strokeEnhance:
-      typeof raw?.strokeEnhance === 'boolean'
-        ? raw.strokeEnhance
-        : DEFAULT_CERTIFICATE_STYLE.strokeEnhance,
-  };
+  return { ...DEFAULT_CERTIFICATE_STYLE };
 }
 
 export function formatStudentFacultyLabel(

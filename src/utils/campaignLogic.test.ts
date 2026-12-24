@@ -486,14 +486,12 @@ test('searchStudentsLibrary finds students by exact MSV, accent-insensitive Viet
   );
 });
 
-test('clampCertificateStyleOptions bounds scales and offsets safely for preview and canvas parity', () => {
+test('clampCertificateStyleOptions always enforces the single original script-gold centered certificate style', () => {
   const defaults = clampCertificateStyleOptions();
   assert.deepEqual(defaults, DEFAULT_CERTIFICATE_STYLE);
 
-  const clamped = clampCertificateStyleOptions({
-    fontPreset: 'sans-bold',
+  const overridden = clampCertificateStyleOptions({
     nameScale: 5,
-    nameAlign: 'left',
     nameOffsetX: -99,
     nameOffsetY: 99,
     metaScale: 0.1,
@@ -502,15 +500,11 @@ test('clampCertificateStyleOptions bounds scales and offsets safely for preview 
     strokeEnhance: false,
   });
 
-  assert.equal(clamped.fontPreset, 'sans-bold');
-  assert.equal(clamped.nameScale, 1.38);
-  assert.equal(clamped.nameAlign, 'left');
-  assert.equal(clamped.nameOffsetX, -14);
-  assert.equal(clamped.nameOffsetY, 7);
-  assert.equal(clamped.metaScale, 0.8);
-  assert.equal(clamped.metaOffsetX, 2.5);
-  assert.equal(clamped.metaOffsetY, -5);
-  assert.equal(clamped.strokeEnhance, false);
+  assert.deepEqual(overridden, DEFAULT_CERTIFICATE_STYLE);
+  assert.equal(overridden.fontPreset, 'script-gold');
+  assert.equal(overridden.nameAlign, 'center');
+  assert.equal(overridden.nameScale, 1);
+  assert.equal(overridden.strokeEnhance, true);
 });
 
 test('validateAuthFormInput validates registration, sign-in, and password reset inputs accurately', () => {
