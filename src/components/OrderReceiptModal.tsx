@@ -1,6 +1,5 @@
-import { useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { Check, Copy, Heart, Info, X } from 'lucide-react';
+import { Heart, Info, X } from 'lucide-react';
 import {
   CAMPAIGN_ASSETS,
   CAMPAIGN_FACULTY,
@@ -15,19 +14,6 @@ interface OrderReceiptModalProps {
 }
 
 export function OrderReceiptModal({ contribution, onClose }: OrderReceiptModalProps) {
-  const [copied, setCopied] = useState(false);
-
-  const handleCopyCode = async () => {
-    if (!contribution) return;
-    try {
-      await navigator.clipboard.writeText(contribution.pickupCode);
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 1800);
-    } catch {
-      // Ignore clipboard failures
-    }
-  };
-
   return (
     <AnimatePresence>
       {contribution && (
@@ -105,29 +91,6 @@ export function OrderReceiptModal({ contribution, onClose }: OrderReceiptModalPr
                 </div>
               </div>
 
-              {/* Pickup Code Box */}
-              <div className="bg-[#EDF5F0] border border-[#CBE4D6] rounded-xl p-4 flex items-center justify-between gap-3">
-                <div>
-                  <p className="text-[11px] font-semibold uppercase tracking-wide text-[#0F6A4A]">
-                    Mã đối chiếu đóng góp
-                  </p>
-                  <p
-                    data-testid="receipt-pickup-code"
-                    className="font-mono text-2xl font-bold text-[#15221B] mt-0.5"
-                  >
-                    {contribution.pickupCode}
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => void handleCopyCode()}
-                  className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-[#0F6A4A] bg-white border border-[#B7DEC9] rounded-lg hover:bg-[#F9FAF8] cursor-pointer"
-                >
-                  {copied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-                  {copied ? 'Đã sao chép' : 'Sao chép mã'}
-                </button>
-              </div>
-
               {/* Contribution Summary */}
               <div className="space-y-2 text-sm">
                 <div className="flex items-center justify-between gap-3">
@@ -151,7 +114,6 @@ export function OrderReceiptModal({ contribution, onClose }: OrderReceiptModalPr
                   Trân trọng cảm ơn tấm lòng của bạn! Theo quy định chiến dịch,{' '}
                   <strong>Giấy Chứng Nhận Nhà Hảo Tâm</strong> được cấp tự động cho khoản ủng hộ
                   hoặc tổng cộng dồn theo MSV <strong>từ {formatVnd(CERTIFICATE_THRESHOLD_VND)} trở lên</strong>.
-                  Vui lòng lưu lại mã đối chiếu <span className="font-mono font-bold">{contribution.pickupCode}</span> để Ban Tổ Chức kiểm tra khi cần.
                 </p>
               </div>
 

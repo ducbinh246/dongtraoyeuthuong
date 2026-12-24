@@ -1,7 +1,5 @@
 import { useEffect, useState, type CSSProperties } from 'react';
 import {
-  Check,
-  Copy,
   Download,
   RotateCcw,
   X,
@@ -35,7 +33,6 @@ export function CertificateModal({
   certificateConfig,
   onClose,
 }: CertificateModalProps) {
-  const [copiedCode, setCopiedCode] = useState(false);
   const [downloading, setDownloading] = useState(false);
   const [customName, setCustomName] = useState('');
 
@@ -96,16 +93,6 @@ export function CertificateModal({
 
   const handleResetAll = () => {
     setCustomName(contribution.donorName);
-  };
-
-  const handleCopyCode = async () => {
-    try {
-      await navigator.clipboard.writeText(contribution.pickupCode);
-      setCopiedCode(true);
-      window.setTimeout(() => setCopiedCode(false), 1800);
-    } catch {
-      // Ignore clipboard failure
-    }
   };
 
   const handleDownload = async () => {
@@ -200,7 +187,7 @@ export function CertificateModal({
                 </div>
               )}
 
-              {/* 5. Crisp verification & contribution value centered cleanly on the bottom meadow strip */}
+              {/* 5. Contribution value centered cleanly on the bottom meadow strip (verification code omitted) */}
               <div className="absolute left-[51.4%] top-[95.7%] -translate-x-1/2 -translate-y-1/2 text-center pointer-events-none">
                 <p
                   style={{
@@ -212,13 +199,6 @@ export function CertificateModal({
                   Giá trị đóng góp:{' '}
                   <span className="font-mono font-bold text-[#142D0A] tabular-nums">
                     {formatVnd(contribution.amount)}
-                  </span>{' '}
-                  · Mã đối chiếu:{' '}
-                  <span
-                    data-testid="certificate-pickup-code"
-                    className="font-mono font-bold text-[#142D0A]"
-                  >
-                    {contribution.pickupCode}
                   </span>
                 </p>
               </div>
@@ -270,43 +250,24 @@ export function CertificateModal({
         </div>
 
         {/* Bottom Actions */}
-        <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-[#EDF1EC]">
-          <div className="flex flex-wrap items-center gap-2.5">
-            <button
-              type="button"
-              onClick={() => void handleCopyCode()}
-              className="inline-flex items-center gap-2 px-4 py-2.5 text-sm font-semibold text-[#15221B] bg-[#F1F4F0] rounded-lg hover:bg-[#E2E7E0] transition-colors cursor-pointer"
-            >
-              {copiedCode ? (
-                <Check className="w-4 h-4 text-[#0F6A4A]" />
-              ) : (
-                <Copy className="w-4 h-4" />
-              )}
-              {copiedCode
-                ? `Đã sao chép ${contribution.pickupCode}`
-                : `Sao chép mã ${contribution.pickupCode}`}
-            </button>
-          </div>
-
-          <div className="flex items-center gap-3">
-            <button
-              type="button"
-              onClick={onClose}
-              className="px-4 py-2.5 text-sm font-semibold text-[#4B5D52] hover:text-[#15221B] cursor-pointer"
-            >
-              Đóng
-            </button>
-            <button
-              type="button"
-              data-testid="cert-download-png-btn"
-              disabled={downloading}
-              onClick={() => void handleDownload()}
-              className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-semibold text-white bg-[#0F6A4A] rounded-lg hover:bg-[#0B5339] disabled:opacity-60 transition-colors cursor-pointer"
-            >
-              <Download className="w-4 h-4" />
-              {downloading ? 'Đang xuất ảnh PNG...' : 'Tải chứng nhận (PNG)'}
-            </button>
-          </div>
+        <div className="flex flex-wrap items-center justify-end gap-3 pt-2 border-t border-[#EDF1EC]">
+          <button
+            type="button"
+            onClick={onClose}
+            className="px-4 py-2.5 text-sm font-semibold text-[#4B5D52] hover:text-[#15221B] cursor-pointer"
+          >
+            Đóng
+          </button>
+          <button
+            type="button"
+            data-testid="cert-download-png-btn"
+            disabled={downloading}
+            onClick={() => void handleDownload()}
+            className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-semibold text-white bg-[#0F6A4A] rounded-lg hover:bg-[#0B5339] disabled:opacity-60 transition-colors cursor-pointer"
+          >
+            <Download className="w-4 h-4" />
+            {downloading ? 'Đang xuất ảnh PNG...' : 'Tải chứng nhận (PNG)'}
+          </button>
         </div>
       </div>
     </div>

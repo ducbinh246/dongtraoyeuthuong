@@ -174,7 +174,7 @@ export const INSPIRING_STORIES: InspiringStory[] = [
     imageAlt: 'Tình nguyện viên Khoa Kinh tế tận tình hướng dẫn sinh viên tham gia chiến dịch',
     fullText: [
       'Phía sau những bức ảnh rạng rỡ tại sảnh Tòa C là biết bao buổi tối các bạn sinh viên Khoa Kinh tế cùng nhau kiểm đếm kinh phí, phân loại quà ấm và chuẩn bị chuyến hành trình lên bản xa.',
-      'Mọi đóng góp được ghi nhận cùng mã đối chiếu ngẫu nhiên (DTYT-XXXXXX) để các bạn sinh viên có thể tra cứu Giấy Chứng Nhận theo MSV mọi lúc.',
+      'Mọi đóng góp được ghi nhận minh bạch để các bạn sinh viên có thể tra cứu Giấy Chứng Nhận theo MSV hoặc họ tên mọi lúc.',
       'Tất cả nguồn quỹ thu được sẽ được Ban Chấp Hành Liên chi Đoàn Khoa Kinh tế tổng hợp minh bạch và mang lên trao tận tay các em học sinh vùng cao trong chuyến thiện nguyện cuối năm.',
     ],
   },
@@ -191,7 +191,7 @@ export const INSPIRING_STORIES: InspiringStory[] = [
     fullText: [
       'Để đảm bảo an toàn thông tin và sự minh bạch cho toàn chiến dịch "Đông trao yêu thương", hệ thống tách biệt hoàn toàn không gian trải nghiệm dành cho Người dùng và Cổng Quản trị viên dành riêng cho Ban Tổ Chức.',
       'Người dùng có thể khám phá hành trình thiện nguyện, tra cứu đóng góp theo MSV và nhận ngay Giấy Chứng Nhận Nhà Hảo Tâm bản ngang sắc nét với mọi khoản đóng góp từ 50.000 đ trở lên.',
-      'Ban Tổ Chức sau khi đăng nhập tài khoản Quản trị viên được phân quyền sẽ xem danh sách người đóng góp, đối chiếu giao dịch theo MSV/mã đối chiếu, quản lý/xóa các lượt không hợp lệ và chỉ định thêm hoặc thu hồi quyền quản trị viên.',
+      'Ban Tổ Chức sau khi đăng nhập tài khoản Quản trị viên được phân quyền sẽ xem danh sách người đóng góp, đối chiếu giao dịch theo MSV/họ tên, quản lý/xóa các lượt không hợp lệ và chỉ định thêm hoặc thu hồi quyền quản trị viên.',
     ],
   },
 ];

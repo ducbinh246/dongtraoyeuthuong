@@ -182,7 +182,7 @@ export function LeaderboardSection({
               <p className="text-xs sm:text-sm text-[#4B5D52] leading-relaxed">
                 Bạn đã đóng góp trực tiếp tại {CAMPAIGN_LOCATION} hoặc ủng hộ nhiều lần? Nhập{' '}
                 <strong>MSV</strong> hoặc <strong>Họ và tên</strong> (có hoặc không dấu). Nếu có
-                nhiều người trùng tên, hệ thống sẽ hiển thị <strong>MSV, lớp/khoa, số tiền &amp; mã đối chiếu</strong>{' '}
+                nhiều người trùng tên, hệ thống sẽ hiển thị <strong>MSV, lớp/khoa &amp; số tiền</strong>{' '}
                 để bạn chọn đúng người và tải Giấy Chứng Nhận ngay khi tổng đạt từ{' '}
                 <strong>{formatVnd(CERTIFICATE_THRESHOLD_VND)} trở lên</strong>.
               </p>
@@ -256,8 +256,8 @@ export function LeaderboardSection({
                       <span className="text-[#0F6A4A] font-bold">
                         {queryLookup.candidates.length} người
                       </span>{' '}
-                      khớp với “{queryLookup.query}”. Vui lòng đối chiếu MSV, lớp/khoa, số tiền và mã
-                      xác nhận để chọn đúng người:
+                      khớp với “{queryLookup.query}”. Vui lòng đối chiếu MSV, lớp/khoa và số tiền
+                      để chọn đúng người:
                     </p>
                   </div>
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
@@ -309,9 +309,6 @@ export function LeaderboardSection({
                                 <p>
                                   {cand.contributionCount} lượt ghi nhận
                                   {shortDate ? ` · Gần nhất ${shortDate}` : ''}
-                                  {cand.pickupCodes.length > 0
-                                    ? ` · Mã: ${cand.pickupCodes.slice(0, 2).join(', ')}`
-                                    : ''}
                                 </p>
                                 {cand.latestSummary && (
                                   <p className="truncate">{cand.latestSummary}</p>
@@ -419,11 +416,8 @@ export function LeaderboardSection({
                           >
                             <div className="min-w-0">
                               <p className="font-semibold text-[#15221B] truncate">{item.itemsSummary}</p>
-                              <p className="text-[11px] text-[#5E7065] font-mono mt-0.5">
-                                {item.pickupCode}
-                                {formatShortDate(item.createdAtIso)
-                                  ? ` · ${formatShortDate(item.createdAtIso)}`
-                                  : ''}
+                              <p className="text-[11px] text-[#5E7065] mt-0.5">
+                                {formatShortDate(item.createdAtIso) || 'Đã ghi nhận'}
                               </p>
                             </div>
                             <span className="font-mono font-bold text-[#0F6A4A] tabular-nums shrink-0">
@@ -658,10 +652,7 @@ export function LeaderboardSection({
                       </div>
 
                       <div className="pt-4 border-t border-[#E2E7E0] space-y-2.5">
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="text-xs font-mono text-[#5E7065]">
-                            {entry.latestContribution.pickupCode}
-                          </span>
+                        <div className="flex items-center justify-end gap-2">
                           {canCert ? (
                             <button
                               type="button"

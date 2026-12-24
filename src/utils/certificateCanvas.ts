@@ -260,13 +260,13 @@ export async function renderCertificateToDataUrl(
     );
   }
 
-  // 5. Crisp verification & contribution value centered cleanly on the bottom meadow strip
+  // 5. Contribution value centered cleanly on the bottom meadow strip (verification code omitted)
   ctx.font = `700 28px ${metaFontStack}`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   drawCrispText(
     ctx,
-    `Giá trị đóng góp: ${formatVnd(contribution.amount)}  ·  Mã đối chiếu: ${contribution.pickupCode}`,
+    `Giá trị đóng góp: ${formatVnd(contribution.amount)}`,
     width * 0.514,
     height * 0.957,
     '#1F3D13',
@@ -296,7 +296,7 @@ export async function downloadCertificatePng(
     .replace(/[^a-zA-Z0-9]+/g, '_')
     .replace(/^_|_$/g, '')
     .toLowerCase();
-  const fileName = `chung-nhan-dong-trao-yeu-thuong-${safeName || 'nha-hao-tam'}-${contribution.pickupCode}.png`;
+  const fileName = `chung-nhan-dong-trao-yeu-thuong-${safeName || 'nha-hao-tam'}.png`;
 
   try {
     const res = await fetch(dataUrl);
