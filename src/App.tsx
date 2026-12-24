@@ -620,7 +620,6 @@ function CampaignAppContent() {
         <CertificateModal
           contribution={activeCertificate}
           certificateConfig={DEFAULT_CERTIFICATE_CONFIG}
-          students={students}
           onClose={() => setActiveCertificate(null)}
         />
 

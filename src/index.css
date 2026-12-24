@@ -5,15 +5,23 @@
   --font-poster-serif: "Playfair Display", Georgia, "Times New Roman", serif;
   --font-poster-impact: "Anton", Impact, "Arial Narrow", sans-serif;
   --font-cert-serif: "Noto Serif", "Lora", Georgia, serif;
-  --font-cert-sans: "Be Vietnam Pro", "Nunito", system-ui, sans-serif;
-  --font-sans: "Nunito", system-ui, -apple-system, sans-serif;
+  --font-cert-sans: "Be Vietnam Pro", system-ui, sans-serif;
+  --font-sans: "Be Vietnam Pro", system-ui, -apple-system, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
 }
 
 @layer base {
+  html,
+  body,
+  button,
+  input,
+  select,
+  textarea {
+    font-family: var(--font-sans);
+  }
+
   html {
     scroll-behavior: smooth;
-    font-family: var(--font-sans);
     background-color: #F9FAF8;
     color: #15221B;
   }
@@ -28,6 +36,14 @@
 
   .font-poster-impact {
     font-family: var(--font-poster-impact);
+  }
+
+  .font-sans {
+    font-family: var(--font-sans);
+  }
+
+  .font-mono {
+    font-family: var(--font-mono);
   }
 
   .tabular-nums {

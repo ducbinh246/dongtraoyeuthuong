@@ -1,13 +1,9 @@
-import { useEffect, useMemo, useState, type CSSProperties } from 'react';
+import { useEffect, useState, type CSSProperties } from 'react';
 import {
-  BookOpen,
   Check,
   Copy,
   Download,
-  FileText,
   RotateCcw,
-  Search,
-  UserCheck,
   X,
 } from 'lucide-react';
 import {
@@ -18,52 +14,34 @@ import type {
   CertificateConfig,
   CertificateRenderOptions,
   ContributionRecord,
-  StudentRecord,
 } from '../types/campaign';
 import {
   DEFAULT_CERTIFICATE_STYLE,
   formatVnd,
-  normalizeStudentId,
-  searchStudentsLibrary,
 } from '../utils/campaignLogic';
 import {
   downloadCertificatePng,
   getCertificateFontFamily,
 } from '../utils/certificateCanvas';
-import { fetchStudentFromCloudByMssv } from '../services/campaignStore';
 
 interface CertificateModalProps {
   contribution: ContributionRecord | null;
   certificateConfig: CertificateConfig;
-  students?: StudentRecord[];
   onClose: () => void;
 }
-
-type ToolTab = 'info' | 'library';
 
 export function CertificateModal({
   contribution,
   certificateConfig,
-  students = [],
   onClose,
 }: CertificateModalProps) {
   const [copiedCode, setCopiedCode] = useState(false);
   const [downloading, setDownloading] = useState(false);
-
-  const [activeTab, setActiveTab] = useState<ToolTab>('info');
   const [customName, setCustomName] = useState('');
-
-  const [libraryQuery, setLibraryQuery] = useState('');
-  const [cloudMatchedStudent, setCloudMatchedStudent] = useState<StudentRecord | null>(null);
-  const [cloudSearching, setCloudSearching] = useState(false);
-  const [selectedStudentId, setSelectedStudentId] = useState<string | null>(null);
 
   useEffect(() => {
     if (!contribution) return;
     setCustomName(contribution.donorName);
-    setSelectedStudentId(normalizeStudentId(contribution.studentId || '') || null);
-    setLibraryQuery('');
-    setCloudMatchedStudent(null);
   }, [contribution]);
 
   useEffect(() => {
@@ -76,55 +54,6 @@ export function CertificateModal({
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [contribution, onClose]);
-
-  const localMatches = useMemo(
-    () => searchStudentsLibrary(libraryQuery, students, 20),
-    [libraryQuery, students],
-  );
-
-  // Automatic cloud MSV fallback when a typed MSV is not in local directory
-  useEffect(() => {
-    if (!contribution || activeTab !== 'library') return;
-    const norm = normalizeStudentId(libraryQuery);
-    if (norm.length < 6) {
-      setCloudMatchedStudent(null);
-      return;
-    }
-    const alreadyLocal = students.some((s) => normalizeStudentId(s.studentId) === norm);
-    if (alreadyLocal) {
-      setCloudMatchedStudent(null);
-      return;
-    }
-
-    let cancelled = false;
-    setCloudSearching(true);
-    const timer = window.setTimeout(() => {
-      void fetchStudentFromCloudByMssv(norm)
-        .then((fetched) => {
-          if (!cancelled) {
-            setCloudMatchedStudent(fetched);
-          }
-        })
-        .finally(() => {
-          if (!cancelled) {
-            setCloudSearching(false);
-          }
-        });
-    }, 240);
-
-    return () => {
-      cancelled = true;
-      window.clearTimeout(timer);
-    };
-  }, [libraryQuery, students, activeTab, contribution]);
-
-  const displayedStudents = useMemo(() => {
-    if (!cloudMatchedStudent) return localMatches;
-    const exists = localMatches.some(
-      (s) => normalizeStudentId(s.studentId) === normalizeStudentId(cloudMatchedStudent.studentId),
-    );
-    return exists ? localMatches : [cloudMatchedStudent, ...localMatches];
-  }, [localMatches, cloudMatchedStudent]);
 
   if (!contribution) return null;
 
@@ -165,14 +94,8 @@ export function CertificateModal({
     style: DEFAULT_CERTIFICATE_STYLE,
   };
 
-  const handleApplyStudent = (student: StudentRecord) => {
-    setCustomName(student.fullName);
-    setSelectedStudentId(student.studentId);
-  };
-
   const handleResetAll = () => {
     setCustomName(contribution.donorName);
-    setSelectedStudentId(normalizeStudentId(contribution.studentId || '') || null);
   };
 
   const handleCopyCode = async () => {
@@ -306,157 +229,43 @@ export function CertificateModal({
             </p>
           </div>
 
-          {/* Right: Unified Certificate Info & Student MSV Library Panel */}
-          <aside className="rounded-xl border border-[#DCE5DC] bg-[#F8FAF7] p-3.5 space-y-3">
-            <div
-              role="tablist"
-              aria-label="Thông tin và thư viện sinh viên"
-              className="grid grid-cols-2 gap-1 p-1 rounded-lg bg-[#E9EFE8]"
-            >
-              <button
-                type="button"
-                role="tab"
-                data-testid="cert-tab-info"
-                aria-selected={activeTab === 'info'}
-                onClick={() => setActiveTab('info')}
-                className={`inline-flex items-center justify-center gap-1 py-2 px-2 text-[11px] font-bold rounded-md whitespace-nowrap transition-colors cursor-pointer ${
-                  activeTab === 'info'
-                    ? 'bg-white text-[#0F6A4A] shadow-xs'
-                    : 'text-[#4B5D52] hover:text-[#15221B]'
-                }`}
-              >
-                <FileText className="w-3.5 h-3.5 shrink-0" />
-                Thông tin
-              </button>
-              <button
-                type="button"
-                role="tab"
-                data-testid="cert-tab-library"
-                aria-selected={activeTab === 'library'}
-                onClick={() => setActiveTab('library')}
-                className={`inline-flex items-center justify-center gap-1 py-2 px-2 text-[11px] font-bold rounded-md whitespace-nowrap transition-colors cursor-pointer ${
-                  activeTab === 'library'
-                    ? 'bg-white text-[#0F6A4A] shadow-xs'
-                    : 'text-[#4B5D52] hover:text-[#15221B]'
-                }`}
-              >
-                <BookOpen className="w-3.5 h-3.5 shrink-0" />
-                Thư viện SV ({students.length})
-              </button>
+          {/* Right: Donor Name Panel (student library removed to protect user privacy) */}
+          <aside className="rounded-xl border border-[#DCE5DC] bg-[#F8FAF7] p-4 space-y-3">
+            <div className="space-y-2.5">
+              <div>
+                <label
+                  htmlFor="cert-custom-name"
+                  className="block text-[11px] font-bold text-[#2D4035] mb-1"
+                >
+                  Họ và tên trên chứng nhận
+                </label>
+                <input
+                  id="cert-custom-name"
+                  data-testid="cert-custom-name-input"
+                  type="text"
+                  value={customName}
+                  onChange={(e) => setCustomName(e.target.value)}
+                  placeholder="Nhập họ tên..."
+                  className="w-full px-3 py-2 text-xs font-semibold bg-white border border-[#CFDAD0] rounded-lg text-[#15221B] focus:outline-none focus:border-[#0F6A4A]"
+                />
+              </div>
             </div>
 
-            {activeTab === 'info' ? (
-              <div className="space-y-3">
-                <div className="space-y-2.5">
-                  <div>
-                    <label
-                      htmlFor="cert-custom-name"
-                      className="block text-[11px] font-bold text-[#2D4035] mb-1"
-                    >
-                      Họ và tên trên chứng nhận
-                    </label>
-                    <input
-                      id="cert-custom-name"
-                      data-testid="cert-custom-name-input"
-                      type="text"
-                      value={customName}
-                      onChange={(e) => setCustomName(e.target.value)}
-                      placeholder="Nhập họ tên..."
-                      className="w-full px-3 py-2 text-xs font-semibold bg-white border border-[#CFDAD0] rounded-lg text-[#15221B] focus:outline-none focus:border-[#0F6A4A]"
-                    />
-                  </div>
-                </div>
+            <p className="text-[11px] leading-relaxed text-[#4B5D52] bg-white border border-[#E3EBE3] rounded-lg px-3 py-2.5">
+              Chứng nhận chỉ hiển thị <strong>duy nhất họ và tên</strong> theo kiểu chữ ký vàng gốc căn giữa (không hiển thị tên lớp và mã sinh viên).
+            </p>
 
-                <p className="text-[11px] leading-relaxed text-[#4B5D52] bg-white border border-[#E3EBE3] rounded-lg px-3 py-2.5">
-                  Chứng nhận chỉ hiển thị <strong>duy nhất họ và tên</strong> theo kiểu chữ ký vàng gốc căn giữa (không hiển thị tên lớp và mã sinh viên).
-                </p>
-
-                <div className="pt-0.5 flex justify-end">
-                  <button
-                    type="button"
-                    data-testid="cert-reset-info-btn"
-                    onClick={handleResetAll}
-                    className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#4B5D52] hover:text-[#0F6A4A] cursor-pointer"
-                  >
-                    <RotateCcw className="w-3.5 h-3.5" />
-                    Khôi phục thông tin gốc
-                  </button>
-                </div>
-              </div>
-            ) : (
-              /* Tab 2: Student Name & MSV Directory Library */
-              <div className="space-y-2.5">
-                <div className="relative">
-                  <Search className="w-3.5 h-3.5 text-[#5E7065] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                  <input
-                    type="text"
-                    data-testid="cert-library-search-input"
-                    value={libraryQuery}
-                    onChange={(e) => setLibraryQuery(e.target.value)}
-                    placeholder="Nhập MSV, họ tên hoặc lớp (VD: 71731011001)..."
-                    className="w-full pl-8 pr-3 py-2 text-xs bg-white border border-[#CFDAD0] rounded-lg text-[#15221B] placeholder:text-[#7A8A80] focus:outline-none focus:border-[#0F6A4A]"
-                  />
-                </div>
-
-                <p className="text-[11px] text-[#4B5D52]">
-                  Chọn sinh viên để điền nhanh họ tên lên chứng nhận.
-                </p>
-
-                {cloudSearching && (
-                  <p className="text-[11px] text-[#0F6A4A]">
-                    Đang tra cứu MSV trên dữ liệu đám mây...
-                  </p>
-                )}
-
-                <div
-                  data-testid="cert-library-list"
-                  className="max-h-[285px] overflow-y-auto space-y-1.5 pr-0.5"
-                >
-                  {displayedStudents.length === 0 ? (
-                    <div className="rounded-lg bg-white border border-[#E2E8E1] p-3 text-center text-xs text-[#5E7065]">
-                      Không tìm thấy sinh viên khớp &ldquo;{libraryQuery}&rdquo;. Bạn có thể chuyển
-                      sang tab <strong>Thông tin</strong> để nhập tên thủ công.
-                    </div>
-                  ) : (
-                    displayedStudents.map((student) => {
-                      const isSelected =
-                        normalizeStudentId(selectedStudentId || '') ===
-                        normalizeStudentId(student.studentId);
-                      return (
-                        <button
-                          key={student.studentId}
-                          type="button"
-                          data-testid={`cert-library-item-${student.studentId}`}
-                          onClick={() => handleApplyStudent(student)}
-                          className={`w-full text-left rounded-lg border px-3 py-2 transition-colors cursor-pointer flex items-center justify-between gap-2 ${
-                            isSelected
-                              ? 'bg-[#EAF5EE] border-[#0F6A4A]'
-                              : 'bg-white border-[#E1E8E0] hover:border-[#78B696]'
-                          }`}
-                        >
-                          <div className="min-w-0">
-                            <p className="text-xs font-bold text-[#15221B] truncate">
-                              {student.fullName}
-                            </p>
-                            <p className="text-[11px] text-[#4B5D52] truncate">
-                              <span className="font-mono font-semibold text-[#0F6A4A]">
-                                {student.studentId}
-                              </span>{' '}
-                              · {[student.className, student.faculty].filter(Boolean).join(' · ')}
-                            </p>
-                          </div>
-                          <UserCheck
-                            className={`w-4 h-4 shrink-0 ${
-                              isSelected ? 'text-[#0F6A4A]' : 'text-[#8FA195]'
-                            }`}
-                          />
-                        </button>
-                      );
-                    })
-                  )}
-                </div>
-              </div>
-            )}
+            <div className="pt-0.5 flex justify-end">
+              <button
+                type="button"
+                data-testid="cert-reset-info-btn"
+                onClick={handleResetAll}
+                className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#4B5D52] hover:text-[#0F6A4A] cursor-pointer"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                Khôi phục thông tin gốc
+              </button>
+            </div>
           </aside>
         </div>
 

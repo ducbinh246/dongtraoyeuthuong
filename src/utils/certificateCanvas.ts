@@ -18,9 +18,9 @@ export function getCertificateFontFamily(): {
   baseNameCqw: number;
 } {
   return {
-    nameFontStack: '"Great Vibes", "Dancing Script", "Lora", cursive',
+    nameFontStack: '"Great Vibes", "Dancing Script", cursive',
     nameFontWeight: '400',
-    metaFontStack: '"Be Vietnam Pro", "Nunito", system-ui, sans-serif',
+    metaFontStack: '"Be Vietnam Pro", system-ui, sans-serif',
     metaFontWeight: '700',
     baseNameWidthRatio: 0.068,
     baseNameCqw: 6.8,
